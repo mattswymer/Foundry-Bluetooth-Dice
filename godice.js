@@ -571,9 +571,10 @@ class GoDice {
 
 		if (this.bluetoothDevice.gatt.connected)
 			this.bluetoothDevice.gatt.disconnect();
-		if (this.disconnectHandler) this.bluetoothDevice.removeEventListener('gattserverdisconnected', this.disconnectHandler);
-		this.disconnectHandler = null;
-		else {
+		if (this.disconnectHandler) {
+			this.bluetoothDevice.removeEventListener('gattserverdisconnected', this.disconnectHandler);
+			this.disconnectHandler = null;
+		} else {
 			console.debug('> Bluetooth Device is already disconnected');
 		}
 
