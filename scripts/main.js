@@ -357,17 +357,11 @@ class FoundryBluetoothDice {
 
   setLedForResult(value) {
     if (!this.dice || !Number.isInteger(value)) return;
-    if (value === 20) {
-      const effect = game.settings.get(MODULE_ID, "nat20Effect");
-      const rgb = hexToRgb(game.settings.get(MODULE_ID, "colorNat20"));
-      if (effect === "pulse") this.dice.pulseLed(8, 22, 12, rgb);
-      else if (effect === "rainbow") this.dice.setLed([255, 0, 0], [0, 255, 255]);
-      else this.dice.setLed(rgb, rgb);
-    } else if (value === 1) {
-      this.applyRollEffect("nat1");
-    } else {
-      this.applyRollEffect("requestedRoll");
-    }
+    // Result profiles override the pre-roll profile. Keep all result behavior in
+    // the same editable profile store; do not read an unregistered setting.
+    if (value === 20) this.applyRollEffect("nat20");
+    else if (value === 1) this.applyRollEffect("nat1");
+    else this.applyRollEffect("requestedRoll");
   }
 
   makePanelDraggable(panel) {
