@@ -121,6 +121,7 @@ class FoundryBluetoothDice {
       this.resolvePendingWithFallback("GoDice disconnected before the physical roll was received.");
     };
     this.dice.onRollStart = () => {
+      this.stopLedAnimation();
       this.setStatus(this.activePhysicalRoll ? "Rolling — waiting for the die to settle…" : "Rolling…");
       this.dice.pulseLed(3, 18, 12, [255, 150, 0]);
     };
@@ -162,6 +163,7 @@ class FoundryBluetoothDice {
   }
 
   disconnect() {
+    this.stopLedAnimation();
     if (!this.dice) {
       this.setStatus("No die is connected.");
       return;
