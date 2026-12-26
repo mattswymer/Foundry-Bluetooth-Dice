@@ -194,11 +194,12 @@ class FoundryBluetoothDice {
     this.originalD20Die = baseDie;
     const bridge = this;
     class GoDiceD20Die extends baseDie {
-      async roll(options = {}) {
+      async _roll(options = {}) {
         if (!bridge.nativeD20Enabled || !bridge.connected || options.maximize || options.minimize) {
-          return super.roll(options);
+          return super._roll(options);
         }
-        return bridge.requestPhysicalD20(() => super.roll(options));
+        bridge.setLedForRollMode(this);
+        return bridge.requestPhysicalD20(() => super._roll(options));
       }
     }
 
