@@ -310,10 +310,10 @@ class FoundryBluetoothDice {
     panel.id = "foundry-bluetooth-dice-panel";
     panel.innerHTML = `
       <header class="window-header">
-        <strong>Bluetooth Dice</strong>
-        <button type="button" data-godice-close aria-label="Hide panel">×</button>
+        <h4 class="window-title">Bluetooth Dice</h4>
+        <button type="button" data-godice-close class="header-button" aria-label="Hide panel"><i class="fas fa-times"></i></button>
       </header>
-      <div class="godice-status" data-godice-status>${this.status}</div>
+      <div class="window-content">\n      <div class="godice-status" data-godice-status>${this.status}</div>
       <div class="godice-result-wrap">
         <span>Last physical d20</span>
         <output data-godice-result>${this.lastRoll ?? "—"}</output>
