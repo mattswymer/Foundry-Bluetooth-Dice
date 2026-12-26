@@ -2,12 +2,13 @@ name: Package Foundry Module
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/settings-roll-session]
     paths:
       - 'module.json'
       - 'godice.js'
       - 'scripts/**'
       - 'styles/**'
+      - 'templates/**'
       - 'README.md'
       - 'LICENSE'
       - '.github/workflows/package.yml'
@@ -30,7 +31,7 @@ jobs:
         run: |
           mkdir -p package/foundry-bluetooth-dice
           cp module.json README.md LICENSE godice.js package/foundry-bluetooth-dice/
-          cp -r scripts styles package/foundry-bluetooth-dice/
+          cp -r scripts styles templates package/foundry-bluetooth-dice/
           cd package
           zip -r ../foundry-bluetooth-dice.zip foundry-bluetooth-dice
       - uses: actions/upload-artifact@v4
