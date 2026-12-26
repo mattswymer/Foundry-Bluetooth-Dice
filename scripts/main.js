@@ -57,7 +57,6 @@ class FoundryBluetoothDice {
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
       request.resolve({ result: this.lastRoll, active: true });
-      this.pumpRollQueue();
     }
   }
 
@@ -92,6 +91,7 @@ class FoundryBluetoothDice {
       if (this.activePhysicalRoll) this.setStatus(`Physical d20 result received: ${value}`);
       else this.setStatus(`Roll captured: ${value}`);
       this.dice.setLed([0, 180, 80], [0, 180, 80]);
+      this.pumpRollQueue();
     };
     this.dice.onFakeStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -195,12 +195,7 @@ class FoundryBluetoothDice {
         if (!bridge.nativeD20Enabled || !bridge.connected || options.maximize || options.minimize) {
           return super.roll(options);
         }
-        const count = Math.max(1, Number(this.number) || 1);
-        const results = [];
-        for (let i = 0; i < count; i++) {
-          results.push(await bridge.requestPhysicalD20());
-        }
-        return results.length === 1 ? results[0] : results;
+        return bridge.requestPhysicalD20();
       }
     }
 
