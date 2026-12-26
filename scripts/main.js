@@ -3,7 +3,8 @@ const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
 const EVENT_KEYS=["straight","advantage","disadvantage","waiting","registered","nat20","nat1","error"];
 const EVENT_LABELS={straight:"Straight Roll",advantage:"Advantage",disadvantage:"Disadvantage",waiting:"Expecting Roll",registered:"Registered Result",nat20:"Natural 20",nat1:"Natural 1",error:"Error / Reroll"};
 const DEFAULT_LIGHTING=Object.fromEntries(EVENT_KEYS.map(k=>[k,{flash:false,speed:500,colorCount:k==="nat20"?4:1,colors:k==="nat20"?["#ff0000","#00ff00","#0000ff","#ff00ff"]:["#00b4ff","#00b4ff","#00b4ff","#00b4ff"]}]));
-class GoDiceSettingsForm extends FormApplication {
+const FormApplicationBase = foundry.appv1?.api?.FormApplication ?? globalThis.FormApplication;
+class GoDiceSettingsForm extends FormApplicationBase {
  static get defaultOptions(){return {...super.defaultOptions,id:"godice-settings",title:"GoDice Settings",template:"modules/"+MODULE_ID+"/templates/settings.html",width:620,height:"auto",closeOnSubmit:false};}
  async getData(){const b=game.modules.get(MODULE_ID).api.bridge;return {events:EVENT_KEYS.map(key=>({key,label:EVENT_LABELS[key],...b.getLighting(key)})),connected:b.connected,battery:b.batteryLevel};}
  activateListeners(html){super.activateListeners(html);html.find("[data-godice-connect]").on("click",async e=>{e.preventDefault();await game.modules.get(MODULE_ID).api.bridge.connect();this.render();});html.find("[data-godice-disconnect]").on("click",e=>{e.preventDefault();game.modules.get(MODULE_ID).api.bridge.disconnect();this.render();});}
