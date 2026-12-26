@@ -16,7 +16,7 @@ function registerSettings() {
     ["colorNat1", { name: "LED color — natural 1", scope: "client", config: true, type: String, default: "#ff0000" }],
     ["colorAdvantage", { name: "LED color — advantage", scope: "client", config: true, type: String, default: "#0050ff" }],
     ["colorDisadvantage", { name: "LED color — disadvantage", scope: "client", config: true, type: String, default: "#ff8c00" }],
-    ["nat20Effect", { name: "Natural 20 LED effect", hint: "Choose a steady color, pulse, or a two-color rainbow-style LED split.", scope: "client", config: true, type: String, default: "rainbow", choices: { steady: "Steady", pulse: "Flash / pulse", rainbow: "Rainbow split" } }]
+    ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice in the floating panel for the visual editor.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
   ];
   for (const [key, data] of settings) game.settings.register(MODULE_ID, key, data);
 }
@@ -24,7 +24,7 @@ function registerSettings() {
 class FoundryBluetoothDice {
   constructor() {
     this.dice = null;
-    this.apiLoaded = false;
+    this.apiLoaded = false;\n    this.apiLoadPromise = null;
     this.panel = null;
     this.status = "API loading…";
     this.lastRoll = null;
@@ -42,24 +42,35 @@ class FoundryBluetoothDice {
   }
 
   async loadApi() {
-    if (this.apiLoaded) return true;
-    if (typeof window.GoDice === "function") {
+    if (this.apiLoaded || typeof window.GoDice === "function") {
       this.apiLoaded = true;
       return true;
     }
-
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = GODICE_API_URL;
-      script.async = true;
-      script.onload = () => {
+    if (this.apiLoadPromise) return this.apiLoadPromise;
+    this.apiLoadPromise = new Promise((resolve, reject) => {
+      let script = document.querySelector('script[data-godice-api]');
+      if (!script) {
+        script = document.createElement("script");
+        script.dataset.godiceApi = "true";
+        script.src = GODICE_API_URL;
+        script.async = true;
+        document.head.appendChild(script);
+      }
+      const loaded = () => {
         this.apiLoaded = typeof window.GoDice === "function";
+        this.apiLoadPromise = null;
         if (this.apiLoaded) resolve(true);
         else reject(new Error("GoDice API loaded, but GoDice class was not found."));
       };
-      script.onerror = () => reject(new Error("Could not load the GoDice JavaScript API."));
-      document.head.appendChild(script);
+      const failed = () => {
+        this.apiLoadPromise = null;
+        reject(new Error("Could not load the GoDice JavaScript API. Check the module files and try Retry API."));
+      };
+      script.addEventListener("load", loaded, { once: true });
+      script.addEventListener("error", failed, { once: true });
+      if (typeof window.GoDice === "function") loaded();
     });
+    return this.apiLoadPromise;
   }
 
   setStatus(message) {
@@ -153,7 +164,7 @@ class FoundryBluetoothDice {
       this.setStatus("No die is connected.");
       return;
     }
-    this.rejectPendingRolls(new Error("GoDice was disconnected."));
+    this.resolvePendingWithFallback("GoDice manually disconnected.");
     try {
       this.dice.setLed(null, null);
       this.dice.onDisconnectButtonClick();
@@ -290,19 +301,57 @@ class FoundryBluetoothDice {
     this.pumpRollQueue();
   }
 
-  setLedForRollMode(die) {
+  getRollProfiles() {
+    try { return JSON.parse(game.settings.get(MODULE_ID, "rollProfiles")); }
+    catch { return {"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}; }
+  }
+
+  detectRollProfile(die) {
+    if (die?.__godiceInitiativeBypass) return "initiative";
+    const mods = Array.isArray(die?.modifiers) ? die.modifiers : [];
+    if (Number(die?.number) >= 2 && mods.some(mod => /^(kh|adv)/i.test(mod))) return "advantage";
+    if (Number(die?.number) >= 2 && mods.some(mod => /^(kl|dis)/i.test(mod))) return "disadvantage";
+    const opts = die?.options ?? {};
+    const hint = String(opts.rollType ?? opts.type ?? opts.label ?? "").toLowerCase();
+    if (hint.includes("attack")) return "attack";
+    if (hint.includes("perception")) return "perception";
+    if (hint.includes("save")) return "savingThrow";
+    if (hint.includes("initiative")) return "initiative";
+    if (hint.includes("death")) return "deathSave";
+    if (hint.includes("skill")) return "skillCheck";
+    if (hint.includes("ability")) return "abilityCheck";
+    return "requestedRoll";
+  }
+
+  applyRollEffect(profileKey) {
     if (!this.dice) return;
-    const mods = Array.isArray(die.modifiers) ? die.modifiers : [];
-    const adv = game.settings.get(MODULE_ID, "colorAdvantage");
-    const dis = game.settings.get(MODULE_ID, "colorDisadvantage");
-    const normal = game.settings.get(MODULE_ID, "colorNormal");
-    if (mods.some(mod => /^(kh|adv)/i.test(mod)) && Number(die.number) >= 2) {
-      const rgb = hexToRgb(adv); this.dice.setLed(rgb, rgb);
-    } else if (mods.some(mod => /^(kl|dis)/i.test(mod)) && Number(die.number) >= 2) {
-      const rgb = hexToRgb(dis); this.dice.setLed(rgb, rgb);
-    } else {
-      const rgb = hexToRgb(normal); this.dice.setLed(rgb, rgb);
+    const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().requestedRoll;
+    const colors = (profile?.colors ?? ["#00b4ff"]).slice(0, 7).map(hexToRgb);
+    const animation = profile?.animation ?? "none";
+    const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
+    const c1 = colors[0] ?? [0, 180, 255];
+    const c2 = colors[1] ?? c1;
+    if (animation === "none") { this.dice.setLed(c1, c1); return; }
+    if (animation === "blink" || animation === "pulse") {
+      const on = Math.max(1, Math.min(255, Math.round(duration / 20)));
+      this.dice.pulseLed(8, on, Math.max(1, Math.round(on * 0.7)), c1);
+      return;
     }
+    if (animation === "fade") {
+      this.dice.setLed(c1, c2);
+      this.dice.pulseLed(6, Math.max(1, Math.round(duration / 30)), Math.max(1, Math.round(duration / 40)), c1);
+      return;
+    }
+    if (animation === "rainbow" || colors.length > 2) {
+      const rainbow = colors.length > 1 ? colors : [[255,0,0],[255,127,0],[255,255,0],[0,255,0],[0,0,255],[75,0,130],[148,0,211]];
+      this.dice.setLed(rainbow[0], rainbow[1] ?? rainbow[0]);
+      return;
+    }
+    this.dice.setLed(c1, c2);
+  }
+
+  setLedForRollMode(die) {
+    this.applyRollEffect(this.detectRollProfile(die));
   }
 
   setLedForResult(value) {
@@ -314,9 +363,9 @@ class FoundryBluetoothDice {
       else if (effect === "rainbow") this.dice.setLed([255, 0, 0], [0, 255, 255]);
       else this.dice.setLed(rgb, rgb);
     } else if (value === 1) {
-      const rgb = hexToRgb(game.settings.get(MODULE_ID, "colorNat1")); this.dice.setLed(rgb, rgb);
+      this.applyRollEffect("nat1");
     } else {
-      const rgb = hexToRgb(game.settings.get(MODULE_ID, "colorNormal")); this.dice.setLed(rgb, rgb);
+      this.applyRollEffect("requestedRoll");
     }
   }
 
@@ -364,7 +413,7 @@ class FoundryBluetoothDice {
 
   updatePanel() {
     if (!this.panel) return;
-    const toggle = this.panel.querySelector("[data-godice-native]");
+    const connectButton = this.panel.querySelector("[data-godice-connect]");\n    if (connectButton) connectButton.disabled = !this.apiLoaded || this.connected;\n    const toggle = this.panel.querySelector("[data-godice-native]");
     if (toggle) {
       toggle.textContent = `Native d20: ${this.nativeD20Enabled ? "ON" : "OFF"}`;
       toggle.disabled = Boolean(this.activePhysicalRoll || this.rollQueue.length);
@@ -378,6 +427,60 @@ class FoundryBluetoothDice {
       const count = this.rollQueue.length + (this.activePhysicalRoll ? 1 : 0);
       pending.textContent = count ? `Pending physical d20 rolls: ${count}` : "No pending rolls";
     }
+  }
+
+  renderEffectEditor() {
+    const existing = this.panel?.querySelector("[data-godice-editor]");
+    if (existing) { existing.remove(); return; }
+    const profiles = this.getRollProfiles();
+    const editor = document.createElement("div");
+    editor.dataset.godiceEditor = "true";
+    editor.className = "godice-editor";
+    const profileNames = {
+      requestedRoll:"Requested Roll", attack:"Attack", abilityCheck:"Ability Check", savingThrow:"Saving Throw",
+      skillCheck:"Skill Check", perception:"Perception", initiative:"Initiative", deathSave:"Death Save",
+      advantage:"Advantage", disadvantage:"Disadvantage", nat20:"Natural 20", nat1:"Natural 1"
+    };
+    editor.innerHTML = `
+      <div class="godice-editor-head"><strong>Roll Effect Settings</strong><button type="button" data-editor-close>Close</button></div>
+      <label>Roll type<select data-profile>${Object.entries(profileNames).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+      <label>Color Animation<select data-animation><option value="none">None</option><option value="blink">Blink</option><option value="fade">Fade</option><option value="pulse">Pulse</option><option value="rainbow">Rainbow / Cycle</option></select></label>
+      <label>Transition duration <input type="range" min="100" max="5000" step="100" data-duration><span data-duration-label></span></label>
+      <div data-color-list></div>
+      <div class="godice-actions"><button type="button" data-color-add>Add Color (+)</button><button type="button" data-editor-save>Save Profile</button></div>
+      <small>Up to 7 colors per profile. Changes save locally for this Foundry client.</small>
+    `;
+    this.panel.querySelector(".window-content").appendChild(editor);
+    const profileSelect=editor.querySelector("[data-profile]"), anim=editor.querySelector("[data-animation]"), dur=editor.querySelector("[data-duration]"), list=editor.querySelector("[data-color-list]");
+    let colors=[];
+    const renderColors=()=>{
+      list.innerHTML="";
+      colors.forEach((color,index)=>{
+        const row=document.createElement("div"); row.className="godice-color-row";
+        row.innerHTML=`<label>Color ${index+1}<input type="color" value="${color}" data-color-index="${index}"></label><button type="button" data-color-remove="${index}" ${colors.length===1?"disabled":""}>−</button>`;
+        list.appendChild(row);
+      });
+      list.querySelectorAll("input[type=color]").forEach(input=>input.addEventListener("input",e=>{colors[Number(e.target.dataset.colorIndex)]=e.target.value;}));
+      list.querySelectorAll("[data-color-remove]").forEach(button=>button.addEventListener("click",e=>{colors.splice(Number(e.currentTarget.dataset.colorRemove),1);renderColors();}));
+      editor.querySelector("[data-color-add]").disabled=colors.length>=7;
+    };
+    const loadProfile=()=>{
+      const profile=profiles[profileSelect.value]??{animation:"none",duration:800,colors:["#00b4ff"]};
+      anim.value=profile.animation??"none";dur.value=profile.duration??800;
+      editor.querySelector("[data-duration-label]").textContent=`${dur.value} ms`;
+      colors=(profile.colors??["#00b4ff"]).slice(0,7); if(!colors.length)colors=["#00b4ff"]; renderColors();
+    };
+    profileSelect.addEventListener("change",loadProfile);
+    anim.addEventListener("change",()=>{});
+    dur.addEventListener("input",()=>editor.querySelector("[data-duration-label]").textContent=`${dur.value} ms`);
+    editor.querySelector("[data-color-add]").addEventListener("click",()=>{if(colors.length<7){colors.push(colors[colors.length-1]??"#00b4ff");renderColors();}});
+    editor.querySelector("[data-editor-save]").addEventListener("click",async()=>{
+      profiles[profileSelect.value]={animation:anim.value,duration:Number(dur.value),colors:[...colors]};
+      await game.settings.set(MODULE_ID,"rollProfiles",JSON.stringify(profiles));
+      this.setStatus(`Saved ${profileNames[profileSelect.value]} LED profile.`);
+    });
+    editor.querySelector("[data-editor-close]").addEventListener("click",()=>editor.remove());
+    loadProfile();
   }
 
   renderPanel() {
@@ -397,7 +500,7 @@ class FoundryBluetoothDice {
       </div>
       <div class="godice-pending" data-godice-pending>No pending rolls</div>
       <div class="godice-actions">
-        <button type="button" data-godice-connect>Connect d20</button>
+        <button type="button" data-godice-connect ${this.apiLoaded ? "" : "disabled"}>Connect d20</button>\n        <button type="button" data-godice-retry>Retry API</button>
         <button type="button" data-godice-disconnect>Disconnect</button>
       </div>
       <div class="godice-actions godice-fallback-actions">
@@ -418,7 +521,7 @@ class FoundryBluetoothDice {
     document.body.appendChild(panel);
     this.panel = panel;
 
-    panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());
+    panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());\n    panel.querySelector("[data-godice-retry]").addEventListener("click", async () => {\n      this.setStatus("Retrying GoDice API load…");\n      try { await this.loadApi(); this.setStatus("API ready. Connect your GoDice d20."); }\n      catch (error) { console.error(`[${MODULE_ID}] API retry failed:`, error); this.setStatus(error.message); }\n      this.updatePanel();\n    });
     panel.querySelector("[data-godice-disconnect]").addEventListener("click", () => this.disconnect());
     panel.querySelector("[data-godice-native]").addEventListener("click", () => this.toggleNativeD20());
     panel.querySelector("[data-godice-initiative]").addEventListener("click", () => {
