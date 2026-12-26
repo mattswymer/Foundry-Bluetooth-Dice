@@ -1,0 +1,26 @@
+{
+  "id": "foundry-bluetooth-dice",
+  "title": "Foundry Bluetooth Dice",
+  "description": "Direct browser Bluetooth integration for GoDice smart dice. Personal experimental module.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": 14,
+    "verified": 14
+  },
+  "authors": [
+    {
+      "name": "Matt Swymer"
+    }
+  ],
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/main.css"
+  ],
+  "url": "https://github.com/mattswymer/Foundry-Bluetooth-Dice",
+  "manifest": "https://github.com/mattswymer/Foundry-Bluetooth-Dice/releases/latest/download/module.json",
+  "download": "https://github.com/mattswymer/Foundry-Bluetooth-Dice/releases/latest/download/foundry-bluetooth-dice.zip",
+  "license": "LICENSE",
+  "readme": "README.md"
+}
