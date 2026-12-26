@@ -446,9 +446,10 @@ Hooks.once("ready", async () => {
     disconnect: () => bridge.disconnect(),
     getLastRoll: () => bridge.lastRoll,
     getPendingRollCount: () => bridge.rollQueue.length + (bridge.activePhysicalRoll ? 1 : 0),
-    setInitiativeBypass: (enabled) => { bridge.bypassInitiative = Boolean(enabled); bridge.updatePanel(); },
+    setInitiativeBypass: (enabled) => { bridge.bypassInitiative = Boolean(enabled); game.settings.set(MODULE_ID, "initiativeBypass", bridge.bypassInitiative); bridge.updatePanel(); },
     setNativeD20Enabled: (enabled) => {
       bridge.nativeD20Enabled = Boolean(enabled);
+      game.settings.set(MODULE_ID, "nativeD20", bridge.nativeD20Enabled);
       bridge.updatePanel();
     }
   };
