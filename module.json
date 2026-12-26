@@ -2,7 +2,7 @@
   "id": "foundry-bluetooth-dice",
   "title": "Foundry Bluetooth Dice",
   "description": "Direct browser Bluetooth integration for GoDice smart dice. Personal experimental module.",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "compatibility": {
     "minimum": 14,
     "verified": 14
