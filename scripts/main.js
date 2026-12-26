@@ -308,6 +308,7 @@ class FoundryBluetoothDice {
     if (this.panel?.isConnected) return;
     const panel = document.createElement("section");
     panel.id = "foundry-bluetooth-dice-panel";
+    panel.className = "application sheet item-sheet";
     panel.innerHTML = `
       <header class="window-header">
         <h4 class="window-title">Bluetooth Dice</h4>
