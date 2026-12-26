@@ -309,6 +309,7 @@ class FoundryBluetoothDice {
 
   detectRollProfile(die) {
     if (die?.__godiceInitiativeBypass) return "initiative";
+    if (die?.__godiceRollProfile) return die.__godiceRollProfile;
     const mods = Array.isArray(die?.modifiers) ? die.modifiers : [];
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kh|adv)/i.test(mod))) return "advantage";
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kl|dis)/i.test(mod))) return "disadvantage";
@@ -322,6 +323,42 @@ class FoundryBluetoothDice {
     if (hint.includes("skill")) return "skillCheck";
     if (hint.includes("ability")) return "abilityCheck";
     return "requestedRoll";
+  }
+
+  installDnd5eRollContextHooks() {
+    if (this.dnd5eRollContextHooksInstalled || game.system.id !== "dnd5e") return;
+    this.dnd5eRollContextHooksInstalled = true;
+
+    const markConfig = (profile, config) => {
+      if (!config || typeof config !== "object") return;
+      config.__godiceRollProfile = profile;
+    };
+    Hooks.on("dnd5e.preRollAttack", config => markConfig("attack", config));
+    Hooks.on("dnd5e.preRollAbilityCheck", config => markConfig("abilityCheck", config));
+    Hooks.on("dnd5e.preRollSavingThrow", config => markConfig("savingThrow", config));
+    Hooks.on("dnd5e.preRollSkill", config => {
+      const skill = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
+      markConfig(skill === "prc" || skill.includes("perception") ? "perception" : "skillCheck", config);
+    });
+    Hooks.on("dnd5e.preRollDeathSave", config => markConfig("deathSave", config));
+    Hooks.on("dnd5e.preRollInitiative", (_actor, roll) => {
+      if (roll?.terms) for (const term of roll.terms) term.__godiceInitiativeBypass = this.bypassInitiative;
+    });
+
+    // dnd5e emits this after constructing roll terms and before evaluating them.
+    // Carry the category directly on each die instance (not shared global state),
+    // so overlapping rolls cannot accidentally borrow one another's LED profile.
+    Hooks.on("dnd5e.postRollConfiguration", (rolls, config) => {
+      const profile = config?.__godiceRollProfile;
+      if (!profile || !Array.isArray(rolls)) return;
+      for (const roll of rolls) {
+        for (const term of roll?.terms ?? []) {
+          if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
+            term.__godiceRollProfile = profile;
+          }
+        }
+      }
+    });
   }
 
   applyRollEffect(profileKey) {
@@ -578,5 +615,6 @@ Hooks.once("ready", async () => {
   if (game.system.id === "dnd5e") {
     bridge.installInitiativeBypass();
     bridge.installNativeD20Integration();
+    bridge.installDnd5eRollContextHooks();
   }
 });
