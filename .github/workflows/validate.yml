@@ -1,0 +1,24 @@
+name: Validate GoDice module
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "feature/**"]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check scripts/main.js
+          node --check godice.js
+      - name: Validate module manifest JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('module.json', 'utf8'))"
