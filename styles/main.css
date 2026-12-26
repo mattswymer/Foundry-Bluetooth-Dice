@@ -56,3 +56,19 @@
   opacity: .65;
   font-size: 10px;
 }
+
+#foundry-bluetooth-dice-panel .godice-pending {
+  margin: 8px 0;
+  font-size: 11px;
+  opacity: .8;
+}
+#foundry-bluetooth-dice-panel .godice-native-actions {
+  margin-top: 6px;
+}
+#foundry-bluetooth-dice-panel [data-godice-native] {
+  width: 100%;
+}
+#foundry-bluetooth-dice-panel button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
