@@ -9,6 +9,8 @@ class FoundryBluetoothDice {
     this.status = "API loading…";
     this.lastRoll = null;
     this.nativeD20Enabled = true;
+    this.bypassInitiative = true;
+    this.initiativeRollDepth = 0;
     this.rollQueue = [];
     this.activePhysicalRoll = null;
     this.originalD20Die = null;
@@ -83,7 +85,7 @@ class FoundryBluetoothDice {
     };
     this.dice.onDiceDisconnected = () => {
       this.setStatus("Disconnected. Connect again to resume.");
-      this.rejectPendingRolls(new Error("GoDice disconnected before the physical roll was received."));
+      this.resolvePendingWithFallback("GoDice disconnected before the physical roll was received.");
     };
     this.dice.onRollStart = () => {
       this.setStatus(this.activePhysicalRoll ? "Rolling — waiting for the die to settle…" : "Rolling…");
@@ -164,13 +166,32 @@ class FoundryBluetoothDice {
     request.timeout = setTimeout(() => {
       if (this.activePhysicalRoll !== request) return;
       this.activePhysicalRoll = null;
-      request.reject(new Error("Timed out waiting for a confirmed physical d20 roll."));
-      this.setStatus("Physical roll timed out. Try the Foundry roll again.");
+      try {
+        request.resolve(request.fallbackRoll());
+        this.setStatus("Physical roll timed out. Completed with Foundry digital dice.");
+      } catch (error) {
+        request.reject(error);
+        this.setStatus(`Physical roll timed out; digital fallback failed: ${error.message}`);
+      }
       this.pumpRollQueue();
     }, 120000);
     this.activePhysicalRoll = request;
     this.setStatus("Foundry is waiting: roll your physical d20.");
     this.dice.setLed([255, 150, 0], [255, 150, 0]);
+    this.updatePanel();
+  }
+
+  resolvePendingWithFallback(reason) {
+    if (this.activePhysicalRoll) {
+      const request = this.activePhysicalRoll;
+      clearTimeout(request.timeout);
+      this.activePhysicalRoll = null;
+      try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
+    }
+    for (const request of this.rollQueue.splice(0)) {
+      try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
+    }
+    this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
     this.updatePanel();
   }
 
@@ -184,6 +205,20 @@ class FoundryBluetoothDice {
     this.updatePanel();
   }
 
+  installInitiativeBypass() {
+    const actorClass = CONFIG.Actor?.documentClass;
+    if (!actorClass?.prototype?.getInitiativeRoll || actorClass.prototype.__godiceInitiativeWrapped) return;
+    const original = actorClass.prototype.getInitiativeRoll;
+    const bridge = this;
+    actorClass.prototype.getInitiativeRoll = async function(...args) {
+      if (!bridge.bypassInitiative) return original.apply(this, args);
+      bridge.initiativeRollDepth++;
+      try { return await original.apply(this, args); }
+      finally { bridge.initiativeRollDepth = Math.max(0, bridge.initiativeRollDepth - 1); }
+    };
+    actorClass.prototype.__godiceInitiativeWrapped = true;
+  }
+
   installNativeD20Integration() {
     const baseDie = CONFIG.Dice?.D20Die;
     if (!baseDie || this.originalD20Die) {
@@ -195,7 +230,7 @@ class FoundryBluetoothDice {
     const bridge = this;
     class GoDiceD20Die extends baseDie {
       async _roll(options = {}) {
-        if (!bridge.nativeD20Enabled || !bridge.connected || options.maximize || options.minimize) {
+        if (!bridge.nativeD20Enabled || !bridge.connected || bridge.initiativeRollDepth > 0 || options.maximize || options.minimize) {
           return super._roll(options);
         }
         bridge.setLedForRollMode(this);
@@ -295,6 +330,8 @@ class FoundryBluetoothDice {
       toggle.textContent = `Native d20: ${this.nativeD20Enabled ? "ON" : "OFF"}`;
       toggle.disabled = Boolean(this.activePhysicalRoll || this.rollQueue.length);
     }
+    const initiative = this.panel.querySelector("[data-godice-initiative]");
+    if (initiative) initiative.textContent = `Initiative bypass: ${this.bypassInitiative ? "ON" : "OFF"}`;
     const fallback = this.panel.querySelector("[data-godice-fallback]");
     if (fallback) fallback.disabled = !this.activePhysicalRoll;
     const pending = this.panel.querySelector("[data-godice-pending]");
@@ -330,7 +367,11 @@ class FoundryBluetoothDice {
       <div class="godice-actions godice-native-actions">
         <button type="button" data-godice-native>Native d20: ON</button>
       </div>
+      <div class="godice-actions">
+        <button type="button" data-godice-initiative>Initiative bypass: ON</button>
+      </div>
       <small>Direct Bluetooth · experimental</small>
+      </div>
     `;
     document.body.appendChild(panel);
     this.panel = panel;
@@ -338,6 +379,11 @@ class FoundryBluetoothDice {
     panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());
     panel.querySelector("[data-godice-disconnect]").addEventListener("click", () => this.disconnect());
     panel.querySelector("[data-godice-native]").addEventListener("click", () => this.toggleNativeD20());
+    panel.querySelector("[data-godice-initiative]").addEventListener("click", () => {
+      this.bypassInitiative = !this.bypassInitiative;
+      this.setStatus(this.bypassInitiative ? "Initiative bypass enabled: initiative uses Foundry digital dice." : "Initiative bypass disabled: initiative uses GoDice when connected.");
+      this.updatePanel();
+    });
     panel.querySelector("[data-godice-fallback]").addEventListener("click", () => this.useFoundryFallback());
     this.makePanelDraggable(panel);
     panel.querySelector("[data-godice-close]").addEventListener("click", () => {
@@ -358,6 +404,7 @@ Hooks.once("ready", async () => {
     disconnect: () => bridge.disconnect(),
     getLastRoll: () => bridge.lastRoll,
     getPendingRollCount: () => bridge.rollQueue.length + (bridge.activePhysicalRoll ? 1 : 0),
+    setInitiativeBypass: (enabled) => { bridge.bypassInitiative = Boolean(enabled); bridge.updatePanel(); },
     setNativeD20Enabled: (enabled) => {
       bridge.nativeD20Enabled = Boolean(enabled);
       bridge.updatePanel();
@@ -373,5 +420,8 @@ Hooks.once("ready", async () => {
     bridge.setStatus("API load failed. Check internet access and console.");
   }
 
-  if (game.system.id === "dnd5e") bridge.installNativeD20Integration();
+  if (game.system.id === "dnd5e") {
+    bridge.installInitiativeBypass();
+    bridge.installNativeD20Integration();
+  }
 });
