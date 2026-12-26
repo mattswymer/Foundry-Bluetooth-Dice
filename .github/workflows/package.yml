@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'module.json'
+      - 'godice.js'
       - 'scripts/**'
       - 'styles/**'
       - 'README.md'
@@ -24,7 +25,7 @@ jobs:
       - name: Create module ZIP
         run: |
           mkdir -p package/foundry-bluetooth-dice
-          cp module.json README.md LICENSE package/foundry-bluetooth-dice/
+          cp module.json README.md LICENSE godice.js package/foundry-bluetooth-dice/
           cp -r scripts styles package/foundry-bluetooth-dice/
           cd package
           zip -r ../foundry-bluetooth-dice.zip foundry-bluetooth-dice
