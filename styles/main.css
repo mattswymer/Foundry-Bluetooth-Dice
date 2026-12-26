@@ -86,10 +86,13 @@ body.theme-light #foundry-bluetooth-dice-panel .window-header {
   font-size: var(--font-size-10, 10px);
 }
 
-#foundry-bluetooth-dice .godice-editor { margin-top: 8px; padding: 10px; border: 1px solid var(--color-border-light-primary, #777); border-radius: 5px; max-height: 60vh; overflow-y: auto; }
-#foundry-bluetooth-dice .godice-editor-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
-#foundry-bluetooth-dice .godice-editor label { display:block; margin:6px 0; }
-#foundry-bluetooth-dice .godice-editor select, #foundry-bluetooth-dice .godice-editor input[type=range] { width:100%; }
-#foundry-bluetooth-dice .godice-color-row { display:flex; gap:6px; align-items:center; }
-#foundry-bluetooth-dice .godice-color-row label { flex:1; display:flex; justify-content:space-between; align-items:center; gap:8px; }
-#foundry-bluetooth-dice .godice-color-row input[type=color] { width:54px; height:32px; }
+#godice-effect-editor .godice-editor { padding: 10px; overflow-y: auto; }
+#godice-effect-editor .godice-editor-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+#godice-effect-editor .godice-editor label { display:block; margin:8px 0; }
+#godice-effect-editor .godice-editor select,
+#godice-effect-editor .godice-editor input[type=range] { width:100%; }
+#godice-effect-editor .godice-color-row { display:flex; gap:8px; align-items:center; }
+#godice-effect-editor .godice-color-row label { flex:1; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+#godice-effect-editor .godice-color-row input[type=color] { width:64px; height:34px; }
+#godice-effect-editor .godice-actions { display:flex; gap:8px; margin:8px 0; }
+#godice-effect-editor .godice-actions button { flex:1; }
