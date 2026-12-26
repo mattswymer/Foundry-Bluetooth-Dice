@@ -12,6 +12,7 @@ class FoundryBluetoothDice {
     this.rollQueue = [];
     this.activePhysicalRoll = null;
     this.originalD20Die = null;
+    this.panelPosition = { left: 24, top: 120 };
   }
 
   get connected() {
@@ -46,17 +47,19 @@ class FoundryBluetoothDice {
     this.updatePanel();
   }
 
-  setResult(value) {
+  setResult(value, source = "stable") {
     this.lastRoll = Number(value);
     const resultEl = this.panel?.querySelector("[data-godice-result]");
     if (resultEl) resultEl.textContent = String(this.lastRoll);
-    console.info(`[${MODULE_ID}] Physical GoDice roll: ${this.lastRoll}`);
+    console.info(`[${MODULE_ID}] Physical GoDice roll (${source}): ${this.lastRoll}`);
 
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
       const request = this.activePhysicalRoll;
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
       request.resolve({ result: this.lastRoll, active: true });
+      this.setLedForResult(this.lastRoll);
+      this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
     }
   }
 
@@ -100,10 +103,9 @@ class FoundryBluetoothDice {
       this.setStatus(`Movement detected (${value}); waiting for a confirmed roll.`);
     };
     this.dice.onTiltStable = (_diceId, _xyz, value) => {
-      this.lastRoll = Number(value);
-      const resultEl = this.panel?.querySelector("[data-godice-result]");
-      if (resultEl) resultEl.textContent = String(this.lastRoll);
-      this.setStatus(`Die settled tilted (${value}); waiting for a flat roll.`);
+      this.setResult(value, "tilted");
+      this.setStatus(`Tilted result ${value} captured; inspect the die and reroll if cocked.`);
+      this.setLedForResult(Number(value));
     };
     this.dice.onMoveStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -139,10 +141,10 @@ class FoundryBluetoothDice {
     this.setStatus("Disconnected.");
   }
 
-  requestPhysicalD20() {
-    if (!this.connected) return Promise.reject(new Error("Connect the GoDice d20 first."));
+  requestPhysicalD20(fallbackRoll) {
+    if (!this.connected) return Promise.resolve().then(() => fallbackRoll());
     return new Promise((resolve, reject) => {
-      this.rollQueue.push({ resolve, reject });
+      this.rollQueue.push({ resolve, reject, fallbackRoll });
       this.pumpRollQueue();
     });
   }
@@ -195,7 +197,7 @@ class FoundryBluetoothDice {
         if (!bridge.nativeD20Enabled || !bridge.connected || options.maximize || options.minimize) {
           return super.roll(options);
         }
-        return bridge.requestPhysicalD20();
+        return bridge.requestPhysicalD20(() => super.roll(options));
       }
     }
 
@@ -203,6 +205,61 @@ class FoundryBluetoothDice {
     console.info(`[${MODULE_ID}] Native Foundry/D&D5e d20 integration installed.`);
     this.updatePanel();
     return true;
+  }
+
+  useFoundryFallback() {
+    const request = this.activePhysicalRoll;
+    if (!request?.fallbackRoll) {
+      this.setStatus("Backup is available while Foundry is waiting for a physical roll.");
+      return;
+    }
+    clearTimeout(request.timeout);
+    this.activePhysicalRoll = null;
+    this.setStatus("Using Foundry's random roll as backup.");
+    try {
+      request.resolve(request.fallbackRoll());
+    } catch (error) {
+      request.reject(error);
+      this.setStatus(`Backup roll failed: ${error.message}`);
+    }
+    this.dice?.setLed([255, 70, 70], [255, 70, 70]);
+    this.pumpRollQueue();
+  }
+
+  setLedForResult(value) {
+    if (!this.dice || !Number.isInteger(value)) return;
+    if (value === 20) this.dice.setLed([255, 0, 255], [0, 255, 255]);
+    else if (value === 1) this.dice.setLed([255, 0, 0], [255, 0, 0]);
+    else this.dice.setLed([0, 220, 100], [0, 220, 100]);
+  }
+
+  makePanelDraggable(panel) {
+    const header = panel.querySelector("header");
+    header.style.cursor = "move";
+    header.style.userSelect = "none";
+    header.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("button")) return;
+      const rect = panel.getBoundingClientRect();
+      const offsetX = event.clientX - rect.left;
+      const offsetY = event.clientY - rect.top;
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+      header.setPointerCapture(event.pointerId);
+      const move = (moveEvent) => {
+        panel.style.left = `${Math.max(0, moveEvent.clientX - offsetX)}px`;
+        panel.style.top = `${Math.max(0, moveEvent.clientY - offsetY)}px`;
+      };
+      const stop = () => {
+        header.removeEventListener("pointermove", move);
+        header.removeEventListener("pointerup", stop);
+        header.removeEventListener("pointercancel", stop);
+      };
+      header.addEventListener("pointermove", move);
+      header.addEventListener("pointerup", stop);
+      header.addEventListener("pointercancel", stop);
+    });
   }
 
   toggleNativeD20() {
@@ -224,6 +281,8 @@ class FoundryBluetoothDice {
       toggle.textContent = `Native d20: ${this.nativeD20Enabled ? "ON" : "OFF"}`;
       toggle.disabled = Boolean(this.activePhysicalRoll || this.rollQueue.length);
     }
+    const fallback = this.panel.querySelector("[data-godice-fallback]");
+    if (fallback) fallback.disabled = !this.activePhysicalRoll;
     const pending = this.panel.querySelector("[data-godice-pending]");
     if (pending) {
       const count = this.rollQueue.length + (this.activePhysicalRoll ? 1 : 0);
@@ -236,7 +295,7 @@ class FoundryBluetoothDice {
     const panel = document.createElement("section");
     panel.id = "foundry-bluetooth-dice-panel";
     panel.innerHTML = `
-      <header>
+      <header class="window-header">
         <strong>Bluetooth Dice</strong>
         <button type="button" data-godice-close aria-label="Hide panel">×</button>
       </header>
@@ -250,6 +309,9 @@ class FoundryBluetoothDice {
         <button type="button" data-godice-connect>Connect d20</button>
         <button type="button" data-godice-disconnect>Disconnect</button>
       </div>
+      <div class="godice-actions godice-fallback-actions">
+        <button type="button" data-godice-fallback disabled>Use Foundry Roll (Backup)</button>
+      </div>
       <div class="godice-actions godice-native-actions">
         <button type="button" data-godice-native>Native d20: ON</button>
       </div>
@@ -261,6 +323,8 @@ class FoundryBluetoothDice {
     panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());
     panel.querySelector("[data-godice-disconnect]").addEventListener("click", () => this.disconnect());
     panel.querySelector("[data-godice-native]").addEventListener("click", () => this.toggleNativeD20());
+    panel.querySelector("[data-godice-fallback]").addEventListener("click", () => this.useFoundryFallback());
+    this.makePanelDraggable(panel);
     panel.querySelector("[data-godice-close]").addEventListener("click", () => {
       panel.remove();
       this.panel = null;
