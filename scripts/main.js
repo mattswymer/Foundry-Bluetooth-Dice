@@ -10,9 +10,8 @@ class GoDiceSettingsForm extends HandlebarsApplicationMixin(ApplicationV2) {
     classes: ["godice-settings"],
     window: { title: "GoDice Settings", resizable: true },
     position: { width: 620 },
-    tag: "form",
-    form: { handler: GoDiceSettingsForm._onSubmit },
-    actions: { connect: GoDiceSettingsForm._onConnect, disconnect: GoDiceSettingsForm._onDisconnect }
+    tag: "div",
+    actions: { connect: GoDiceSettingsForm._onConnect, disconnect: GoDiceSettingsForm._onDisconnect, save: GoDiceSettingsForm._onSave }
   };
   static PARTS = { main: { template: "modules/" + MODULE_ID + "/templates/settings.html" } };
 
@@ -37,21 +36,24 @@ class GoDiceSettingsForm extends HandlebarsApplicationMixin(ApplicationV2) {
       battery: bridge.batteryLevel
     };
   }
-  static async _onSubmit(_event, _form, formData) {
-    const data = formData.toObject();
-    const field = (key, name) => data?.[key]?.[name] ?? data?.[key + "." + name];
+  static async _onSave(_event, _target) {
+    const root = this.element;
+    if (!root) return ui.notifications.error("GoDice settings window is not rendered.");
     const lighting = {};
     for (const key of EVENT_KEYS) {
-      const flash = field(key, "flash");
+      const read = name => root.querySelector(`[name="${key}.${name}"]`);
+      const flash = read("flash");
+      const speed = read("speed");
+      const count = read("colorCount");
       lighting[key] = {
-        flash: flash === true || flash === "on",
-        speed: Math.max(80, Math.min(2000, Number(field(key, "speed") || 500))),
-        colorCount: Math.max(1, Math.min(4, Number(field(key, "colorCount") || 1))),
-        colors: [1, 2, 3, 4].map(i => field(key, "color" + i) || "#00b4ff")
+        flash: Boolean(flash?.checked),
+        speed: Math.max(80, Math.min(2000, Number(speed?.value) || 500)),
+        colorCount: Math.max(1, Math.min(4, Number(count?.value) || 1)),
+        colors: [1, 2, 3, 4].map(i => read("color" + i)?.value || DEFAULT_LIGHTING[key].colors[i - 1] || "#00b4ff")
       };
     }
     await game.settings.set(MODULE_ID, "lighting", lighting);
-    game.modules.get(MODULE_ID).api.bridge.applyCurrentLed();
+    game.modules.get(MODULE_ID)?.api?.bridge?.applyCurrentLed();
     ui.notifications.info("GoDice lighting preferences saved.");
   }
 }
