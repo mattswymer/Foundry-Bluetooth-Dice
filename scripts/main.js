@@ -24,7 +24,8 @@ function registerSettings() {
 class FoundryBluetoothDice {
   constructor() {
     this.dice = null;
-    this.apiLoaded = false;\n    this.apiLoadPromise = null;
+    this.apiLoaded = false;
+    this.apiLoadPromise = null;
     this.panel = null;
     this.status = "API loading…";
     this.lastRoll = null;
@@ -413,7 +414,9 @@ class FoundryBluetoothDice {
 
   updatePanel() {
     if (!this.panel) return;
-    const connectButton = this.panel.querySelector("[data-godice-connect]");\n    if (connectButton) connectButton.disabled = !this.apiLoaded || this.connected;\n    const toggle = this.panel.querySelector("[data-godice-native]");
+    const connectButton = this.panel.querySelector("[data-godice-connect]");
+    if (connectButton) connectButton.disabled = !this.apiLoaded || this.connected;
+    const toggle = this.panel.querySelector("[data-godice-native]");
     if (toggle) {
       toggle.textContent = `Native d20: ${this.nativeD20Enabled ? "ON" : "OFF"}`;
       toggle.disabled = Boolean(this.activePhysicalRoll || this.rollQueue.length);
@@ -493,14 +496,16 @@ class FoundryBluetoothDice {
         <h4 class="window-title">Bluetooth Dice</h4>
         <button type="button" data-godice-close class="header-button" aria-label="Hide panel"><i class="fas fa-times"></i></button>
       </header>
-      <div class="window-content">\n      <div class="godice-status" data-godice-status>${this.status}</div>
+      <div class="window-content">
+      <div class="godice-status" data-godice-status>${this.status}</div>
       <div class="godice-result-wrap">
         <span>Last physical d20</span>
         <output data-godice-result>${this.lastRoll ?? "—"}</output>
       </div>
       <div class="godice-pending" data-godice-pending>No pending rolls</div>
       <div class="godice-actions">
-        <button type="button" data-godice-connect ${this.apiLoaded ? "" : "disabled"}>Connect d20</button>\n        <button type="button" data-godice-retry>Retry API</button>
+        <button type="button" data-godice-connect ${this.apiLoaded ? "" : "disabled"}>Connect d20</button>
+        <button type="button" data-godice-retry>Retry API</button>
         <button type="button" data-godice-disconnect>Disconnect</button>
       </div>
       <div class="godice-actions godice-fallback-actions">
@@ -521,7 +526,13 @@ class FoundryBluetoothDice {
     document.body.appendChild(panel);
     this.panel = panel;
 
-    panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());\n    panel.querySelector("[data-godice-retry]").addEventListener("click", async () => {\n      this.setStatus("Retrying GoDice API load…");\n      try { await this.loadApi(); this.setStatus("API ready. Connect your GoDice d20."); }\n      catch (error) { console.error(`[${MODULE_ID}] API retry failed:`, error); this.setStatus(error.message); }\n      this.updatePanel();\n    });
+    panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());
+    panel.querySelector("[data-godice-retry]").addEventListener("click", async () => {
+      this.setStatus("Retrying GoDice API load…");
+      try { await this.loadApi(); this.setStatus("API ready. Connect your GoDice d20."); }
+      catch (error) { console.error(`[${MODULE_ID}] API retry failed:`, error); this.setStatus(error.message); }
+      this.updatePanel();
+    });
     panel.querySelector("[data-godice-disconnect]").addEventListener("click", () => this.disconnect());
     panel.querySelector("[data-godice-native]").addEventListener("click", () => this.toggleNativeD20());
     panel.querySelector("[data-godice-initiative]").addEventListener("click", () => {
@@ -531,11 +542,7 @@ class FoundryBluetoothDice {
       this.updatePanel();
     });
     panel.querySelector("[data-godice-fallback]").addEventListener("click", () => this.useFoundryFallback());
-    panel.querySelector("[data-godice-configure]").addEventListener("click", () => {
-      const settingsSheet = game.settings.sheet;
-      if (settingsSheet?.render) settingsSheet.render(true);
-      else this.setStatus("Open Foundry Settings and select the Module Settings tab to configure GoDice.");
-    });
+    panel.querySelector("[data-godice-configure]").addEventListener("click", () => this.renderEffectEditor());
     this.makePanelDraggable(panel);
     panel.querySelector("[data-godice-close]").addEventListener("click", () => {
       panel.remove();
