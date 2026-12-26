@@ -159,7 +159,7 @@ class FoundryBluetoothDice {
     this.setStatus("Disconnected.");
   }
 
-  requestPhysicalD20(fallbackRoll) {
+  requestPhysicalD20(fallbackRoll, session) {
     if (!this.connected) return Promise.resolve().then(() => fallbackRoll());
     return new Promise((resolve, reject) => {
       this.rollQueue.push({ resolve, reject, fallbackRoll, session });
