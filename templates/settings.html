@@ -1,9 +1,9 @@
-<form class="godice-settings-form">
+
   <section class="godice-device-status">
     <h2>GoDice Device</h2>
     <p><strong>Connection:</strong> {{#if connected}}<span class="godice-connected">Connected</span>{{else}}<span class="godice-disconnected">Disconnected</span>{{/if}}</p>
     <p><strong>Battery:</strong> {{#if connected}}{{#if battery}}{{battery}}%{{else}}Requesting / unavailable{{/if}}{{else}}—{{/if}}</p>
-    <div class="form-group"><button type="button" data-godice-connect><i class="fas fa-bluetooth"></i> Connect d20</button><button type="button" data-godice-disconnect><i class="fas fa-unlink"></i> Disconnect</button></div>
+    <div class="form-group"><button type="button" data-action="connect"><i class="fas fa-bluetooth"></i> Connect d20</button><button type="button" data-action="disconnect"><i class="fas fa-unlink"></i> Disconnect</button></div>
   </section>
   <section>
     <h2>LED Behavior</h2>
@@ -26,4 +26,3 @@
     {{/each}}
   </section>
   <footer class="sheet-footer flexrow"><button type="submit"><i class="fas fa-save"></i> Save Lighting Settings</button></footer>
-</form>
