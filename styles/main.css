@@ -85,3 +85,16 @@ body.theme-light #foundry-bluetooth-dice-panel .window-header {
   opacity: .65;
   font-size: var(--font-size-10, 10px);
 }
+
+/* GoDice configuration sheet */
+#godice-settings .godice-settings-form { display:flex; flex-direction:column; gap:12px; }
+#godice-settings .godice-device-status, #godice-settings .godice-event-settings { border:1px solid var(--color-border-light-primary); border-radius:5px; padding:8px; }
+#godice-settings .godice-device-status h2, #godice-settings .godice-settings-form h2 { margin:0 0 8px; }
+#godice-settings .godice-connected { color:#36a66a; font-weight:700; }
+#godice-settings .godice-disconnected { color:#d45b5b; font-weight:700; }
+#godice-settings .godice-event-settings summary { cursor:pointer; font-weight:700; padding:4px; }
+#godice-settings .godice-event-fields { padding:8px 4px 4px; }
+#godice-settings .godice-color-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#godice-settings .godice-color-grid label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#godice-settings input[type=color] { width:56px; height:32px; padding:2px; }
+#godice-settings .godice-event-fields .form-group { margin-bottom:8px; }
