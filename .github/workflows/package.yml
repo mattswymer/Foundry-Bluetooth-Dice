@@ -22,6 +22,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: |
+          node --input-type=module --check < scripts/main.js
+          node --check godice.js
       - name: Create module ZIP
         run: |
           mkdir -p package/foundry-bluetooth-dice
