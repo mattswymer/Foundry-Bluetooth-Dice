@@ -187,6 +187,21 @@ class FoundryBluetoothDice {
     });
   }
 
+  async notifyPrivateRollRequest() {
+    if (!game.user?.id || typeof ChatMessage?.create !== "function") return;
+    const content = "<p><strong>GoDice roll requested.</strong> Roll your physical d20 to complete the pending Foundry roll.</p>";
+    try {
+      await ChatMessage.create({
+        content,
+        whisper: [game.user.id],
+        speaker: ChatMessage.getSpeaker({ user: game.user }),
+        flags: { [MODULE_ID]: { physicalRollRequest: true } }
+      });
+    } catch (error) {
+      console.warn(`[${MODULE_ID}] Could not create private roll-request message:`, error);
+    }
+  }
+
   pumpRollQueue() {
     if (this.activePhysicalRoll || !this.rollQueue.length) {
       this.updatePanel();
@@ -212,6 +227,7 @@ class FoundryBluetoothDice {
     }, 120000);
     this.activePhysicalRoll = request;
     this.setStatus("Foundry is waiting: roll your physical d20.");
+    this.notifyPrivateRollRequest();
     this.dice.setLed([255, 150, 0], [255, 150, 0]);
     this.updatePanel();
   }
@@ -483,8 +499,37 @@ class FoundryBluetoothDice {
   }
 
   renderEffectEditor() {
-    const existing = this.panel?.querySelector("[data-godice-editor]");
-    if (existing) { existing.remove(); return; }
+    if (this.effectEditor?.rendered) {
+      this.effectEditor.bringToFront();
+      return;
+    }
+    const bridge = this;
+    class GoDiceEffectEditor extends Application {
+      static get defaultOptions() {
+        return foundry.utils.mergeObject(super.defaultOptions, {
+          id: "godice-effect-editor",
+          title: "GoDice Roll Effects",
+          template: null,
+          width: 420,
+          height: 620,
+          resizable: true,
+          classes: ["godice-effect-editor-window"],
+          minimizable: true
+        });
+      }
+      async _renderInner() {
+        return $(bridge.buildEffectEditorContent());
+      }
+      activateListeners(html) {
+        super.activateListeners(html);
+        bridge.activateEffectEditorListeners(html[0] ?? html);
+      }
+    }
+    this.effectEditor = new GoDiceEffectEditor();
+    this.effectEditor.render(true);
+  }
+
+  buildEffectEditorContent() {
     const profiles = this.getRollProfiles();
     const editor = document.createElement("div");
     editor.dataset.godiceEditor = "true";
@@ -503,7 +548,12 @@ class FoundryBluetoothDice {
       <div class="godice-actions"><button type="button" data-color-add>Add Color (+)</button><button type="button" data-editor-save>Save Profile</button></div>
       <small>Up to 7 colors per profile. Changes save locally for this Foundry client.</small>
     `;
-    this.panel.querySelector(".window-content").appendChild(editor);
+    return editor.outerHTML;
+  }
+
+  activateEffectEditorListeners(root) {
+    const editor = root.querySelector("[data-godice-editor]") ?? root;
+    const profiles = this.getRollProfiles();
     const profileSelect=editor.querySelector("[data-profile]"), anim=editor.querySelector("[data-animation]"), dur=editor.querySelector("[data-duration]"), list=editor.querySelector("[data-color-list]");
     let colors=[];
     const renderColors=()=>{
@@ -532,7 +582,7 @@ class FoundryBluetoothDice {
       await game.settings.set(MODULE_ID,"rollProfiles",JSON.stringify(profiles));
       this.setStatus(`Saved ${profileNames[profileSelect.value]} LED profile.`);
     });
-    editor.querySelector("[data-editor-close]").addEventListener("click",()=>editor.remove());
+    editor.querySelector("[data-editor-close]")?.addEventListener("click",()=>this.effectEditor?.close());
     loadProfile();
   }
 
