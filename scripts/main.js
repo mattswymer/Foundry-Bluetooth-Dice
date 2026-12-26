@@ -169,7 +169,7 @@ class FoundryBluetoothDice {
   }
 
   requestPhysicalD20(fallbackRoll, session) {
-    if (!this.connected) return Promise.resolve().then(() => fallbackRoll());
+    if (session?.fallback || !this.connected) return Promise.resolve().then(() => fallbackRoll());
     return new Promise((resolve, reject) => {
       this.rollQueue.push({ resolve, reject, fallbackRoll, session });
       this.pumpRollQueue();
