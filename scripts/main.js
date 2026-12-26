@@ -228,11 +228,23 @@ class FoundryBluetoothDice {
     this.pumpRollQueue();
   }
 
+  setLedForRollMode(die) {
+    if (!this.dice) return;
+    const mods = Array.isArray(die.modifiers) ? die.modifiers : [];
+    if (mods.some(mod => /^kh/.test(mod)) && Number(die.number) >= 2) {
+      this.dice.setLed([0, 80, 255], [0, 80, 255]); // advantage: blue
+    } else if (mods.some(mod => /^kl/.test(mod)) && Number(die.number) >= 2) {
+      this.dice.setLed([255, 140, 0], [255, 140, 0]); // disadvantage: amber
+    } else {
+      this.dice.setLed([210, 210, 210], [210, 210, 210]); // straight: neutral
+    }
+  }
+
   setLedForResult(value) {
     if (!this.dice || !Number.isInteger(value)) return;
-    if (value === 20) this.dice.setLed([255, 0, 255], [0, 255, 255]);
-    else if (value === 1) this.dice.setLed([255, 0, 0], [255, 0, 0]);
-    else this.dice.setLed([0, 220, 100], [0, 220, 100]);
+    if (value === 20) this.dice.setLed([255, 0, 0], [0, 255, 255]); // critical
+    else if (value === 1) this.dice.setLed([255, 0, 0], [255, 0, 0]); // natural 1
+    else this.dice.setLed([0, 220, 100], [0, 220, 100]); // registered
   }
 
   makePanelDraggable(panel) {
