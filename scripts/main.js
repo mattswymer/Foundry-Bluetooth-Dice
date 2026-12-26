@@ -2,7 +2,7 @@ const MODULE_ID = "foundry-bluetooth-dice";
 const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
 const EVENT_KEYS=["straight","advantage","disadvantage","waiting","registered","nat20","nat1","error"];
 const EVENT_LABELS={straight:"Straight Roll",advantage:"Advantage",disadvantage:"Disadvantage",waiting:"Expecting Roll",registered:"Registered Result",nat20:"Natural 20",nat1:"Natural 1",error:"Error / Reroll"};
-const DEFAULT_LIGHTING=Object.fromEntries(EVENT_KEYS.map(k=>[k,{flash:false,speed:500,colorCount:k==="nat20"?4:1,colors:k==="nat20"?["#ff0000","#00ff00","#0000ff","#ff00ff"]:["#00b4ff","#00b4ff","#00b4ff","#00b4ff"]}]));
+const DEFAULT_LIGHTING=Object.fromEntries(EVENT_KEYS.map(k=>[k,{flash:false,speed:500,colorCount:k==="nat20"?4:1,colors:k==="nat20"?["#ff0000","#00ff00","#0000ff","#ff00ff"]:["#00b4ff","#00ffff","#8a2be2","#ff00ff"]}]));
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 class GoDiceSettingsForm extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
