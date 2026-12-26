@@ -57,7 +57,7 @@ class FoundryBluetoothDice {
       const request = this.activePhysicalRoll;
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
-      request.resolve({ result: this.lastRoll, active: true });
+      request.resolve(this.lastRoll);
       this.setLedForResult(this.lastRoll);
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
     }
