@@ -3,83 +3,18 @@
   left: 24px;
   top: 120px;
   z-index: 100;
-  width: 250px;
-  padding: 12px;
-  color: var(--color-text-dark-primary, var(--color-text-primary, #222));
-  background: var(--color-cool-1, var(--color-background, #f2f0e6));
-  border: 1px solid var(--color-border-light-2, var(--color-border, #aaa));
-  border-radius: 4px;
-  box-shadow: 0 3px 12px #0003;
-  font-family: var(--font-primary, sans-serif);
-  font-size: var(--font-size-14, 14px);
+  width: 260px;
+  max-height: min(80vh, 700px);
+  overflow: auto;
 }
-#foundry-bluetooth-dice-panel header,
-#foundry-bluetooth-dice-panel .godice-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-#foundry-bluetooth-dice-panel header { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border-light-2, #aaa); }
-#foundry-bluetooth-dice-panel button {
-  cursor: pointer;
-  padding: 5px 8px;
-  color: var(--color-text-dark-primary, var(--color-text-primary, #222));
-  background: var(--color-button, var(--color-cool-2, #e8e5dc));
-  border: 1px solid var(--color-border-light-2, #aaa);
-  border-radius: 3px;
-  font-family: inherit;
-}
-#foundry-bluetooth-dice-panel [data-godice-close] {
-  padding: 0 5px;
-  border: 0;
-  background: transparent;
-  font-size: 18px;
-}
-#foundry-bluetooth-dice-panel .godice-status {
-  min-height: 32px;
-  font-size: 12px;
-  opacity: .95;
-}
-#foundry-bluetooth-dice-panel .godice-result-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 10px 0;
-  padding: 8px;
-  border-radius: 5px;
-  background: var(--color-cool-2, #e8e5dc);
-}
-#foundry-bluetooth-dice-panel output {
-  font-size: 28px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
+#foundry-bluetooth-dice-panel .window-header { cursor: move; user-select: none; }
+#foundry-bluetooth-dice-panel .window-content { display: flex; flex-direction: column; gap: 8px; }
+#foundry-bluetooth-dice-panel .godice-actions { display: flex; align-items: center; gap: 8px; }
 #foundry-bluetooth-dice-panel .godice-actions button { flex: 1; }
-#foundry-bluetooth-dice-panel small {
-  display: block;
-  margin-top: 8px;
-  opacity: .65;
-  font-size: 10px;
-}
-
-#foundry-bluetooth-dice-panel .godice-pending {
-  margin: 8px 0;
-  font-size: 11px;
-  opacity: .8;
-}
-#foundry-bluetooth-dice-panel .godice-native-actions {
-  margin-top: 6px;
-}
-#foundry-bluetooth-dice-panel [data-godice-native] {
-  width: 100%;
-}
-#foundry-bluetooth-dice-panel button:disabled {
-  cursor: not-allowed;
-  opacity: .55;
-}
-
-/* LED/status palette: straight = Foundry neutral, advantage = blue, disadvantage = amber,
-   natural 20 = rainbow LEDs, natural 1 = red LEDs, registered = green, error/cocked = red. */
-#foundry-bluetooth-dice-panel [data-godice-fallback] { width: 100%; }
-#foundry-bluetooth-dice-panel .godice-fallback-actions { margin-top: 6px; }
+#foundry-bluetooth-dice-panel .godice-status { min-height: 32px; font-size: var(--font-size-12, 12px); }
+#foundry-bluetooth-dice-panel .godice-result-wrap { display: flex; align-items: center; justify-content: space-between; padding: 8px; border: 1px solid var(--color-border-light-2); border-radius: 4px; }
+#foundry-bluetooth-dice-panel output { font-size: var(--font-size-28, 28px); font-weight: 700; font-variant-numeric: tabular-nums; }
+#foundry-bluetooth-dice-panel .godice-pending { font-size: var(--font-size-11, 11px); opacity: .8; }
+#foundry-bluetooth-dice-panel [data-godice-native], #foundry-bluetooth-dice-panel [data-godice-fallback] { width: 100%; }
+#foundry-bluetooth-dice-panel button:disabled { cursor: not-allowed; opacity: .55; }
+#foundry-bluetooth-dice-panel small { opacity: .65; font-size: var(--font-size-10, 10px); }
