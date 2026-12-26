@@ -409,6 +409,9 @@ class FoundryBluetoothDice {
       <div class="godice-actions">
         <button type="button" data-godice-initiative>Initiative bypass: ON</button>
       </div>
+      <div class="godice-actions">
+        <button type="button" data-godice-configure>Configure GoDice</button>
+      </div>
       <small>Direct Bluetooth · experimental</small>
       </div>
     `;
@@ -425,6 +428,11 @@ class FoundryBluetoothDice {
       this.updatePanel();
     });
     panel.querySelector("[data-godice-fallback]").addEventListener("click", () => this.useFoundryFallback());
+    panel.querySelector("[data-godice-configure]").addEventListener("click", () => {
+      const settingsSheet = game.settings.sheet;
+      if (settingsSheet?.render) settingsSheet.render(true);
+      else this.setStatus("Open Foundry Settings and select the Module Settings tab to configure GoDice.");
+    });
     this.makePanelDraggable(panel);
     panel.querySelector("[data-godice-close]").addEventListener("click", () => {
       panel.remove();
