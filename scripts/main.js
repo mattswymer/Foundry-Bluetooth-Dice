@@ -89,6 +89,16 @@ class FoundryBluetoothDice {
     }
 
     this.dice = new window.GoDice();
+    const originalSendMessage = this.dice.sendMessage.bind(this.dice);
+    this.dice._writeQueue = Promise.resolve();
+    this.dice.sendMessage = (bytes) => {
+      const queued = this.dice._writeQueue.then(() => originalSendMessage(bytes));
+      this.dice._writeQueue = queued.catch(error => console.warn("[GoDice] Bluetooth write failed:", error));
+      this.dice._lastSendPromise = queued;
+      return queued;
+    };
+    const originalSetLed = this.dice.setLed.bind(this.dice);
+    this.dice.setLed = (led1, led2) => { originalSetLed(led1, led2); return this.dice._lastSendPromise; };
     this.dice.setDieType(window.GoDice.diceTypes.D20);
 
     this.dice.onDiceConnected = (diceId) => {
@@ -274,9 +284,9 @@ class FoundryBluetoothDice {
 
   getLighting(key) { const saved=game.settings.get(MODULE_ID,"lighting")||{}; return {...DEFAULT_LIGHTING[key],...(saved[key]||{}),colors:[...(saved[key]?.colors||DEFAULT_LIGHTING[key].colors)]}; }
   hexToRgb(hex) { const h=String(hex||"#00b4ff").replace("#","");const f=h.length===3?h.split("").map(x=>x+x).join(""):h;return [parseInt(f.slice(0,2),16)||0,parseInt(f.slice(2,4),16)||0,parseInt(f.slice(4,6),16)||0]; }
-  stopLedAnimation() { if(this.ledTimer){clearInterval(this.ledTimer);this.ledTimer=null;} }
+  stopLedAnimation() { if(this.ledTimer!==null){clearTimeout(this.ledTimer);this.ledTimer=null;} }
   applyCurrentLed() { this.applyLed(this.currentLedEvent); }
-  applyLed(key) { if(!this.dice||!this.connected)return;this.currentLedEvent=key;this.stopLedAnimation();const cfg=this.getLighting(key),colors=cfg.colors.slice(0,cfg.colorCount).map(x=>this.hexToRgb(x));if(!colors.length)return;if(!cfg.flash){this.dice.setLed(colors[0],colors[0]);return;}let i=0;const pulse=()=>{const color=colors[i++%colors.length];this.dice.setLed(color,color);};pulse();this.ledTimer=setInterval(pulse,Math.max(80,Number(cfg.speed)||500)); }
+  applyLed(key) { if(!this.dice||!this.connected)return;this.currentLedEvent=key;this.stopLedAnimation();const cfg=this.getLighting(key),colors=cfg.colors.slice(0,cfg.colorCount).map(x=>this.hexToRgb(x));if(!colors.length)return;if(!cfg.flash){this.dice.setLed(colors[0],colors[0]);return;}let i=0;const speed=Math.max(80,Number(cfg.speed)||500);const pulse=()=>{if(!this.dice||!this.connected||this.ledTimer===null)return;const color=colors[i++%colors.length];Promise.resolve(this.dice.setLed(color,color)).finally(()=>{if(this.ledTimer!==null)this.ledTimer=setTimeout(pulse,speed);});};this.ledTimer=-1;pulse();}
   createRollSession(die,eventKey) { const expected=Math.max(1,Math.min(4,Number(die.number)||1));const s={id:foundry.utils.randomID(),expected,received:0,completed:0,eventKey,fallback:false,closed:false,message:null};this.chatSession=s;this.applyLed("waiting");const content='<section class="godice-wait-card"><h3>Waiting for '+EVENT_LABELS[eventKey]+'</h3><p data-godice-progress>Waiting for '+expected+' physical roll'+(expected===1?"":"s")+' · 0 / '+expected+' received</p><p><button type="button" data-godice-fallback="'+s.id+'">Use Foundry Roll</button> <button type="button" data-godice-cancel="'+s.id+'">Cancel</button></p></section>';ChatMessage.create({content,whisper:[game.user.id],speaker:ChatMessage.getSpeaker()}).then(m=>{s.message=m;});return s; }
   updateWaitCard(s) { if(!s?.message)return;const progress=s.received+" / "+s.expected+" physical rolls received";const content=s.message.content.replace(/<p data-godice-progress>.*?<\/p>/, '<p data-godice-progress>'+progress+'</p>');s.message.update({content}); }
   failRollSession(s,message) { if(!s||s.closed)return;s.closed=true;if(this.chatSession===s)this.chatSession=null;this.setStatus(message); }
