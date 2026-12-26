@@ -104,13 +104,12 @@ class FoundryBluetoothDice {
     };
     this.dice.onRollStart = () => {
       this.setStatus(this.activePhysicalRoll ? "Rolling — waiting for the die to settle…" : "Rolling…");
-      this.dice.pulseLed(3, 18, 12, [255, 150, 0]);
+      this.applyLed("waiting");
     };
     this.dice.onStable = (_diceId, value) => {
       this.setResult(value);
       if (this.activePhysicalRoll) this.setStatus(`Physical d20 result received: ${value}`);
       else this.setStatus(`Roll captured: ${value}`);
-      this.dice.setLed([0, 180, 80], [0, 180, 80]);
       this.pumpRollQueue();
     };
     this.dice.onFakeStable = (_diceId, value) => {
@@ -189,7 +188,7 @@ class FoundryBluetoothDice {
     }, 120000);
     this.activePhysicalRoll = request;
     this.setStatus("Foundry is waiting: roll your physical d20.");
-    this.dice.setLed([255, 150, 0], [255, 150, 0]);
+    this.applyLed("waiting");
     this.updatePanel();
   }
 
