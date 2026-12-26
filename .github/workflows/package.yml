@@ -8,6 +8,7 @@ on:
       - 'godice.js'
       - 'scripts/**'
       - 'styles/**'
+      - 'templates/**'
       - 'README.md'
       - 'LICENSE'
       - '.github/workflows/package.yml'
