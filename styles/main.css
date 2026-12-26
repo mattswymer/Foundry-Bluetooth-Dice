@@ -1,0 +1,58 @@
+#foundry-bluetooth-dice {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 100;
+  width: 250px;
+  padding: 12px;
+  color: var(--color-text-light-primary, #f0f0f0);
+  background: var(--color-cool-5, #242424);
+  border: 1px solid var(--color-border-light-2, #666);
+  border-radius: 8px;
+  box-shadow: 0 4px 18px #0008;
+  font-family: var(--font-primary, sans-serif);
+}
+#foundry-bluetooth-dice header,
+#foundry-bluetooth-dice .godice-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#foundry-bluetooth-dice header { margin-bottom: 10px; }
+#foundry-bluetooth-dice button {
+  cursor: pointer;
+  padding: 5px 8px;
+}
+#foundry-bluetooth-dice [data-godice-close] {
+  padding: 0 5px;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+}
+#foundry-bluetooth-dice .godice-status {
+  min-height: 32px;
+  font-size: 12px;
+  opacity: .9;
+}
+#foundry-bluetooth-dice .godice-result-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0;
+  padding: 8px;
+  border-radius: 5px;
+  background: #0003;
+}
+#foundry-bluetooth-dice output {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#foundry-bluetooth-dice .godice-actions button { flex: 1; }
+#foundry-bluetooth-dice small {
+  display: block;
+  margin-top: 8px;
+  opacity: .65;
+  font-size: 10px;
+}
