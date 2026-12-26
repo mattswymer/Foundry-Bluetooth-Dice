@@ -3,12 +3,57 @@ const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
 const EVENT_KEYS=["straight","advantage","disadvantage","waiting","registered","nat20","nat1","error"];
 const EVENT_LABELS={straight:"Straight Roll",advantage:"Advantage",disadvantage:"Disadvantage",waiting:"Expecting Roll",registered:"Registered Result",nat20:"Natural 20",nat1:"Natural 1",error:"Error / Reroll"};
 const DEFAULT_LIGHTING=Object.fromEntries(EVENT_KEYS.map(k=>[k,{flash:false,speed:500,colorCount:k==="nat20"?4:1,colors:k==="nat20"?["#ff0000","#00ff00","#0000ff","#ff00ff"]:["#00b4ff","#00b4ff","#00b4ff","#00b4ff"]}]));
-const FormApplicationBase = foundry.appv1?.api?.FormApplication ?? globalThis.FormApplication;
-class GoDiceSettingsForm extends FormApplicationBase {
- static get defaultOptions(){return {...super.defaultOptions,id:"godice-settings",title:"GoDice Settings",template:"modules/"+MODULE_ID+"/templates/settings.html",width:620,height:"auto",closeOnSubmit:false};}
- async getData(){const b=game.modules.get(MODULE_ID).api.bridge;return {events:EVENT_KEYS.map(key=>({key,label:EVENT_LABELS[key],...b.getLighting(key)})),connected:b.connected,battery:b.batteryLevel};}
- activateListeners(html){super.activateListeners(html);html.find("[data-godice-connect]").on("click",async e=>{e.preventDefault();await game.modules.get(MODULE_ID).api.bridge.connect();this.render();});html.find("[data-godice-disconnect]").on("click",e=>{e.preventDefault();game.modules.get(MODULE_ID).api.bridge.disconnect();this.render();});}
- async _updateObject(_event,data){const field=(key,name)=>data?.[key]?.[name]??data?.[key+"."+name];const lighting={};for(const key of EVENT_KEYS){const flash=field(key,"flash");lighting[key]={flash:flash===true||flash==="on",speed:Math.max(80,Math.min(2000,Number(field(key,"speed")||500))),colorCount:Math.max(1,Math.min(4,Number(field(key,"colorCount")||1))),colors:[1,2,3,4].map(i=>field(key,"color"+i)||"#00b4ff")};}await game.settings.set(MODULE_ID,"lighting",lighting);game.modules.get(MODULE_ID).api.bridge.applyCurrentLed();ui.notifications.info("GoDice lighting preferences saved.");}
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+class GoDiceSettingsForm extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "godice-settings",
+    classes: ["godice-settings"],
+    window: { title: "GoDice Settings", resizable: true },
+    position: { width: 620 },
+    tag: "form",
+    form: { handler: GoDiceSettingsForm._onSubmit },
+    actions: { connect: GoDiceSettingsForm._onConnect, disconnect: GoDiceSettingsForm._onDisconnect }
+  };
+  static PARTS = { main: { template: "modules/" + MODULE_ID + "/templates/settings.html" } };
+
+  static async _onConnect(_event, _target) {
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    if (!bridge) return ui.notifications.error("GoDice bridge is not ready.");
+    await bridge.connect();
+    await this.render({ force: true });
+  }
+  static async _onDisconnect(_event, _target) {
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    if (!bridge) return ui.notifications.error("GoDice bridge is not ready.");
+    bridge.disconnect();
+    await this.render({ force: true });
+  }
+  async _prepareContext(_options) {
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    if (!bridge) throw new Error("GoDice bridge is not ready.");
+    return {
+      events: EVENT_KEYS.map(key => ({ key, label: EVENT_LABELS[key], ...bridge.getLighting(key) })),
+      connected: bridge.connected,
+      battery: bridge.batteryLevel
+    };
+  }
+  static async _onSubmit(_event, _form, formData) {
+    const data = formData.toObject();
+    const field = (key, name) => data?.[key]?.[name] ?? data?.[key + "." + name];
+    const lighting = {};
+    for (const key of EVENT_KEYS) {
+      const flash = field(key, "flash");
+      lighting[key] = {
+        flash: flash === true || flash === "on",
+        speed: Math.max(80, Math.min(2000, Number(field(key, "speed") || 500))),
+        colorCount: Math.max(1, Math.min(4, Number(field(key, "colorCount") || 1))),
+        colors: [1, 2, 3, 4].map(i => field(key, "color" + i) || "#00b4ff")
+      };
+    }
+    await game.settings.set(MODULE_ID, "lighting", lighting);
+    game.modules.get(MODULE_ID).api.bridge.applyCurrentLed();
+    ui.notifications.info("GoDice lighting preferences saved.");
+  }
 }
 
 class FoundryBluetoothDice {
