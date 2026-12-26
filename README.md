@@ -10,7 +10,9 @@ A personal Foundry VTT v14 module that connects a GoDice d20 directly through br
 - FIFO queue for overlapping requests so a physical result is assigned to only one pending d20.
 - LED feedback for connection and pending rolls.
 - Toggle **Native d20: ON/OFF** in the panel. OFF, or when no die is connected, Foundry uses its normal random d20.
-- Pending rolls time out after two minutes. Confirmed stable rolls fulfill requests; movement/tilted readings do not.
+- **Initiative bypass: ON/OFF** independently chooses whether initiative is routed to Foundry digital dice (ON, default) or GoDice when connected (OFF). The bypass is designed to avoid making the GM roll a physical die for every NPC in bulk initiative.
+- Pending physical rolls time out after two minutes and fall back to Foundry digital dice instead of aborting the originating roll. Disconnect also resolves queued requests digitally.
+- Stable and tilted-settle readings can fulfill physical requests (tilted readings are currently accepted).
 
 This integration is experimental and must be tested in the user's Foundry world/browser. It currently substitutes physical results for d20 terms only; other dice used for damage or other formulas continue to roll through Foundry normally.
 
