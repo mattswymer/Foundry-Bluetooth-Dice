@@ -221,6 +221,8 @@ class GoDice {
 		24: 12,
 	}
 	
+	messageQueue = Promise.resolve();
+	disconnectHandler;
 	bluetoothDevice;
 	GoDiceService;
 	CubeCharacteristics;
@@ -274,9 +276,10 @@ class GoDice {
 				this.GlobalDeviceId = device.id.toString();				
 				this.bluetoothDevice = device;
 				var _self = this
-				this.bluetoothDevice.addEventListener('gattserverdisconnected', function() {
+				this.disconnectHandler = function() {
 					_self.onDiceDisconnected(_self.GlobalDeviceId, _self)
-				})
+				};
+				this.bluetoothDevice.addEventListener('gattserverdisconnected', this.disconnectHandler)
 				await this.connectDeviceAndCacheCharacteristics();				
 			});
 	}
@@ -345,7 +348,7 @@ class GoDice {
 		if (!this.GoDiceService) {
 			return Promise.reject(new Error('No Cube characteristic selected yet.'));
 		}
-		return this.GoDiceService.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
+		const write = () => this.GoDiceService.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
 			.then(controlPoint => {
 				console.debug("messageArray", messageArray);
 				const byteMessage = new Uint8Array(messageArray);
@@ -353,6 +356,9 @@ class GoDice {
 					console.debug("after write response", response);
 				});
 			});
+		const next = this.messageQueue.catch(() => {}).then(write);
+		this.messageQueue = next;
+		return next;
 	}
 	
 	/**
@@ -536,26 +542,28 @@ class GoDice {
 				return characteristic.getDescriptors();
 			})
 			.then(descriptors => {
-				this.onStartNotificationsButtonClick();
+				return this.onStartNotificationsButtonClick();
 			})
 	}
 
 
 	onStartNotificationsButtonClick() {
 		console.debug('Starting Notifications...');
-		this.CubeCharacteristics.startNotifications()
+		return this.CubeCharacteristics.startNotifications()
 			.then(_ => {
 				console.debug('onDiceConnected');
 				this.onDiceConnected(this.GlobalDeviceId, this);
 			})
 			.catch(error => {
-				console.error('Argh! ' + error);
+				console.error('Notification startup failed: ' + error);
+				throw error;
 			});
 	}
 
 	onDisconnectButtonClick() {
 		if (this.CubeCharacteristics) {
-			this.CubeCharacteristics.removeEventListener('characteristicvaluechanged', this.handleNotificationChanged.bind(this));
+			this.CubeCharacteristics.removeEventListener('characteristicvaluechanged', this.handleNotificationChanged);
+			this.CubeCharacteristics.stopNotifications?.().catch(() => {});
 			this.CubeCharacteristics = null;
 		}
 		if (this.bluetoothDevice === null)
@@ -563,6 +571,8 @@ class GoDice {
 
 		if (this.bluetoothDevice.gatt.connected)
 			this.bluetoothDevice.gatt.disconnect();
+		if (this.disconnectHandler) this.bluetoothDevice.removeEventListener('gattserverdisconnected', this.disconnectHandler);
+		this.disconnectHandler = null;
 		else {
 			console.debug('> Bluetooth Device is already disconnected');
 		}
