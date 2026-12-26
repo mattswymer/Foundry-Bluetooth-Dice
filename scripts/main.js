@@ -104,8 +104,9 @@ class FoundryBluetoothDice {
     };
     this.dice.onTiltStable = (_diceId, _xyz, value) => {
       this.setResult(value, "tilted");
-      this.setStatus(`Tilted result ${value} captured; inspect the die and reroll if cocked.`);
+      this.setStatus(`Tilted settle reading accepted as Foundry roll: ${value}.`);
       this.setLedForResult(Number(value));
+      this.pumpRollQueue();
     };
     this.dice.onMoveStable = (_diceId, value) => {
       this.lastRoll = Number(value);
