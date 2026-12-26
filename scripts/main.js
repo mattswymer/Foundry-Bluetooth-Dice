@@ -1,5 +1,5 @@
 const MODULE_ID = "foundry-bluetooth-dice";
-const GODICE_API_URL = "https://raw.githubusercontent.com/ParticulaCode/GoDiceJavaScriptAPI/main/godice.js";
+const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
 
 class FoundryBluetoothDice {
   constructor() {
@@ -12,7 +12,7 @@ class FoundryBluetoothDice {
 
   async loadApi() {
     if (this.apiLoaded) return true;
-    if (typeof GoDice !== "undefined") {
+    if (typeof window.GoDice === "function") {
       this.apiLoaded = true;
       return true;
     }
@@ -22,7 +22,7 @@ class FoundryBluetoothDice {
       script.src = GODICE_API_URL;
       script.async = true;
       script.onload = () => {
-        this.apiLoaded = typeof GoDice !== "undefined";
+        this.apiLoaded = typeof window.GoDice === "function";
         if (this.apiLoaded) resolve(true);
         else reject(new Error("GoDice API loaded, but GoDice class was not found."));
       };
@@ -54,8 +54,8 @@ class FoundryBluetoothDice {
       return;
     }
 
-    this.dice = new GoDice();
-    this.dice.setDieType(GoDice.diceTypes.D20);
+    this.dice = new window.GoDice();
+    this.dice.setDieType(window.GoDice.diceTypes.D20);
 
     this.dice.onDiceConnected = (diceId) => {
       this.setStatus("Connected — GoDice d20 ready.");
