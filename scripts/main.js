@@ -226,17 +226,24 @@ class FoundryBluetoothDice {
   }
 
   installInitiativeBypass() {
-    const actorClass = CONFIG.Actor?.documentClass;
-    if (!actorClass?.prototype?.getInitiativeRoll || actorClass.prototype.__godiceInitiativeWrapped) return;
-    const original = actorClass.prototype.getInitiativeRoll;
     const bridge = this;
-    actorClass.prototype.getInitiativeRoll = async function(...args) {
-      if (!bridge.bypassInitiative) return original.apply(this, args);
-      bridge.initiativeRollDepth++;
-      try { return await original.apply(this, args); }
-      finally { bridge.initiativeRollDepth = Math.max(0, bridge.initiativeRollDepth - 1); }
+    const markRoll = (roll) => {
+      if (!bridge.bypassInitiative || !roll?.terms) return roll;
+      for (const term of roll.terms) {
+        if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) term.__godiceInitiativeBypass = true;
+      }
+      return roll;
     };
-    actorClass.prototype.__godiceInitiativeWrapped = true;
+    for (const documentClass of [CONFIG.Actor?.documentClass, CONFIG.Combatant?.documentClass]) {
+      const proto = documentClass?.prototype;
+      if (!proto?.getInitiativeRoll || proto.__godiceInitiativeWrapped) continue;
+      const original = proto.getInitiativeRoll;
+      proto.getInitiativeRoll = function(...args) {
+        const roll = original.apply(this, args);
+        return markRoll(roll);
+      };
+      proto.__godiceInitiativeWrapped = true;
+    }
   }
 
   installNativeD20Integration() {
@@ -250,7 +257,7 @@ class FoundryBluetoothDice {
     const bridge = this;
     class GoDiceD20Die extends baseDie {
       async _roll(options = {}) {
-        if (!bridge.nativeD20Enabled || !bridge.connected || bridge.initiativeRollDepth > 0 || options.maximize || options.minimize) {
+        if (!bridge.nativeD20Enabled || !bridge.connected || this.__godiceInitiativeBypass || options.maximize || options.minimize) {
           return super._roll(options);
         }
         bridge.setLedForRollMode(this);
