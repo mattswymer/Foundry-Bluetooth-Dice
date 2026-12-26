@@ -36,6 +36,7 @@ class FoundryBluetoothDice {
     this.activePhysicalRoll = null;
     this.originalD20Die = null;
     this.panelPosition = { left: 24, top: 120 };
+    this.ledAnimationTimer = null;
   }
 
   get connected() {
@@ -361,28 +362,44 @@ class FoundryBluetoothDice {
     });
   }
 
+  stopLedAnimation() {
+    if (this.ledAnimationTimer) clearInterval(this.ledAnimationTimer);
+    this.ledAnimationTimer = null;
+  }
+
   applyRollEffect(profileKey) {
     if (!this.dice) return;
+    this.stopLedAnimation();
     const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().requestedRoll;
     const colors = (profile?.colors ?? ["#00b4ff"]).slice(0, 7).map(hexToRgb);
     const animation = profile?.animation ?? "none";
     const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
     const c1 = colors[0] ?? [0, 180, 255];
     const c2 = colors[1] ?? c1;
-    if (animation === "none") { this.dice.setLed(c1, c1); return; }
+    if (animation === "none") { this.dice.setLed(c1, c2); return; }
     if (animation === "blink" || animation === "pulse") {
-      const on = Math.max(1, Math.min(255, Math.round(duration / 20)));
-      this.dice.pulseLed(8, on, Math.max(1, Math.round(on * 0.7)), c1);
+      const count = Math.max(1, Math.min(255, Math.round(duration / 250)));
+      const on = animation === "blink" ? 12 : 24;
+      const off = Math.max(1, Math.min(255, Math.round((duration / count) / 10) - on));
+      this.dice.pulseLed(count, on, off, c1);
       return;
     }
     if (animation === "fade") {
-      this.dice.setLed(c1, c2);
-      this.dice.pulseLed(6, Math.max(1, Math.round(duration / 30)), Math.max(1, Math.round(duration / 40)), c1);
+      // The GoDice firmware exposes pulse timing, not a true RGB fade curve.
+      // Use a slower soft pulse rather than pretending a hardware fade exists.
+      const count = Math.max(1, Math.min(255, Math.round(duration / 350)));
+      this.dice.pulseLed(count, 22, 13, c1);
       return;
     }
     if (animation === "rainbow" || colors.length > 2) {
       const rainbow = colors.length > 1 ? colors : [[255,0,0],[255,127,0],[255,255,0],[0,255,0],[0,0,255],[75,0,130],[148,0,211]];
-      this.dice.setLed(rainbow[0], rainbow[1] ?? rainbow[0]);
+      let index = 0;
+      this.dice.setLed(rainbow[0], rainbow[0]);
+      this.ledAnimationTimer = setInterval(() => {
+        if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
+        index = (index + 1) % rainbow.length;
+        this.dice.setLed(rainbow[index], rainbow[index]);
+      }, Math.max(100, Math.min(1000, Math.round(duration / rainbow.length))));
       return;
     }
     this.dice.setLed(c1, c2);
