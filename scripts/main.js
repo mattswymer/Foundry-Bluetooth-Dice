@@ -522,9 +522,10 @@ class FoundryBluetoothDice {
     const mode = Number(options.advantageMode ?? term.options?.advantageMode ?? 0);
     const isAdv = mode === 1;
     const isDis = mode === -1;
+    const persistedProfile = term.options?.__godiceRollProfile;
     const profile = isAdv ? "advantage" : isDis ? "disadvantage" :
-      (term.__godiceRollProfile ?? this.detectRollProfile(term));
-    const baseContext = term.__godiceRollContext ?? {
+      (term.__godiceRollProfile ?? persistedProfile ?? this.detectRollProfile(term));
+    const baseContext = term.__godiceRollContext ?? term.options?.__godiceRollContext ?? {
       label: this.profileLabel(profile),
       rollCount: Math.max(1, Number(term.number) || 1)
     };
@@ -743,9 +744,22 @@ class FoundryBluetoothDice {
       for (const roll of rolls) {
         for (const term of roll?.terms ?? []) {
           if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.toLowerCase().includes("d20")) {
+            const termContext = {
+              ...context,
+              rollCount: Math.max(Number(context.rollCount) || 1, Number(term.number) || 1)
+            };
             if (profile) term.__godiceRollProfile = profile;
-            term.__godiceRollContext = { ...context };
-            term.__godiceRollContext.rollCount = Math.max(Number(context.rollCount) || 1, Number(term.number) || 1);
+            term.__godiceRollContext = termContext;
+
+            // Roll terms can be cloned/reconstructed between dnd5e's
+            // post-configuration hook and the fulfillment handler. Persist the
+            // custom routing metadata in the term options as well as on the
+            // live instance so it survives those copies.
+            term.options = {
+              ...(term.options ?? {}),
+              ...(profile ? { __godiceRollProfile: profile } : {}),
+              __godiceRollContext: { ...termContext }
+            };
           }
         }
       }
