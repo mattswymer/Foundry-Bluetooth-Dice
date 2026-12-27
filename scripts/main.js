@@ -8,14 +8,6 @@ function hexToRgb(hex) {
 }
 
 function registerSettings() {
-  game.settings.registerMenu(MODULE_ID, "controls", {
-    name: "Foundry Bluetooth D20",
-    label: "Configure",
-    hint: "Connect your GoDice d20 and configure its roll effects.",
-    icon: "fas fa-dice-d20",
-    type: GoDiceSettingsApplication,
-    restricted: false
-  });
   const settings = [
     ["initiativeBypass", { name: "Initiative bypass", hint: "When enabled, Foundry rolls initiative digitally instead of waiting for your GoDice.", scope: "client", config: true, type: Boolean, default: true }],
     ["nativeD20", { name: "Use GoDice for d20 rolls", hint: "When enabled and connected, normal d20 rolls request a physical GoDice result.", scope: "client", config: false, type: Boolean, default: true }],
@@ -26,7 +18,23 @@ function registerSettings() {
     ["colorDisadvantage", { name: "LED color — disadvantage", scope: "client", config: true, type: String, default: "#ff8c00" }],
     ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice from the Foundry Bluetooth D20 settings window.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
   ];
+
+  // Register visible settings first so a submenu registration issue cannot hide
+  // the entire module category from Foundry's SettingsConfig sidebar.
   for (const [key, data] of settings) game.settings.register(MODULE_ID, key, data);
+
+  try {
+    game.settings.registerMenu(MODULE_ID, "controls", {
+      name: "Foundry Bluetooth D20",
+      label: "Configure",
+      hint: "Connect your GoDice d20 and configure its roll effects.",
+      icon: "fas fa-dice-d20",
+      type: GoDiceSettingsApplication,
+      restricted: false
+    });
+  } catch (error) {
+    console.error(`[${MODULE_ID}] Settings submenu registration failed; visible module settings remain registered.`, error);
+  }
 }
 
 class GoDiceSettingsApplication extends Application {
