@@ -606,25 +606,15 @@ class FoundryBluetoothDice {
   }
 
   updatePanel() {
-    if (!this.panel) return;
-    const connectButton = this.panel.querySelector("[data-godice-connect]");
-    if (connectButton) connectButton.disabled = !this.apiLoaded || this.connected;
-    const toggle = this.panel.querySelector("[data-godice-native]");
-    if (toggle) {
-      toggle.textContent = `Native d20: ${this.nativeD20Enabled ? "ON" : "OFF"}`;
-      toggle.disabled = Boolean(this.activePhysicalRoll || this.rollQueue.length);
-    }
-    const initiative = this.panel.querySelector("[data-godice-initiative]");
-    if (initiative) initiative.textContent = `Initiative bypass: ${this.bypassInitiative ? "ON" : "OFF"}`;
-    const fallback = this.panel.querySelector("[data-godice-fallback]");
-    if (fallback) fallback.disabled = !this.activePhysicalRoll;
-    const pending = this.panel.querySelector("[data-godice-pending]");
-    if (pending) {
-      const count = this.rollQueue.length + (this.activePhysicalRoll ? 1 : 0);
-      pending.textContent = count ? `Pending physical d20 rolls: ${count}` : "No pending rolls";
-    }
+    const root = document.querySelector("#foundry-bluetooth-d20-settings");
+    if (!root) return;
+    const connect = root.querySelector("[data-godice-connect]");
+    const disconnect = root.querySelector("[data-godice-disconnect]");
+    if (connect) connect.disabled = !this.apiLoaded || this.connected;
+    if (disconnect) disconnect.disabled = !this.connected;
+    const status = root.querySelector("[data-godice-status]");
+    if (status) status.textContent = this.status;
   }
-
   renderEffectEditor() {
     if (this.effectEditor?.rendered) {
       this.effectEditor.bringToFront();
@@ -713,70 +703,7 @@ class FoundryBluetoothDice {
     loadProfile();
   }
 
-  renderPanel() {
-    if (this.panel?.isConnected) return;
-    const panel = document.createElement("section");
-    panel.id = "foundry-bluetooth-dice-panel";
-    panel.className = "application sheet item-sheet";
-    panel.innerHTML = `
-      <header class="window-header">
-        <h4 class="window-title">Bluetooth Dice</h4>
-        <button type="button" data-godice-close class="header-button" aria-label="Hide panel"><i class="fas fa-times"></i></button>
-      </header>
-      <div class="window-content">
-      <div class="godice-status" data-godice-status>${this.status}</div>
-      <div class="godice-result-wrap">
-        <span>Last physical d20</span>
-        <output data-godice-result>${this.lastRoll ?? "—"}</output>
-      </div>
-      <div class="godice-pending" data-godice-pending>No pending rolls</div>
-      <div class="godice-actions">
-        <button type="button" data-godice-connect ${this.apiLoaded ? "" : "disabled"}>Connect d20</button>
-        <button type="button" data-godice-retry>Retry API</button>
-        <button type="button" data-godice-disconnect>Disconnect</button>
-      </div>
-      <div class="godice-actions godice-fallback-actions">
-        <button type="button" data-godice-fallback disabled>Use Foundry Roll (Backup)</button>
-      </div>
-      <div class="godice-actions godice-native-actions">
-        <button type="button" data-godice-native>Native d20: ON</button>
-      </div>
-      <div class="godice-actions">
-        <button type="button" data-godice-initiative>Initiative bypass: ON</button>
-      </div>
-      <div class="godice-actions">
-        <button type="button" data-godice-configure>Configure GoDice</button>
-      </div>
-      <small>Direct Bluetooth · experimental</small>
-      </div>
-    `;
-    document.body.appendChild(panel);
-    this.panel = panel;
 
-    panel.querySelector("[data-godice-connect]").addEventListener("click", () => this.connect());
-    panel.querySelector("[data-godice-retry]").addEventListener("click", async () => {
-      this.setStatus("Retrying GoDice API load…");
-      try { await this.loadApi(); this.setStatus("API ready. Connect your GoDice d20."); }
-      catch (error) { console.error(`[${MODULE_ID}] API retry failed:`, error); this.setStatus(error.message); }
-      this.updatePanel();
-    });
-    panel.querySelector("[data-godice-disconnect]").addEventListener("click", () => this.disconnect());
-    panel.querySelector("[data-godice-native]").addEventListener("click", () => this.toggleNativeD20());
-    panel.querySelector("[data-godice-initiative]").addEventListener("click", () => {
-      this.bypassInitiative = !this.bypassInitiative;
-      game.settings.set(MODULE_ID, "initiativeBypass", this.bypassInitiative);
-      this.setStatus(this.bypassInitiative ? "Initiative bypass enabled: initiative uses Foundry digital dice." : "Initiative bypass disabled: initiative uses GoDice when connected.");
-      this.updatePanel();
-    });
-    panel.querySelector("[data-godice-fallback]").addEventListener("click", () => this.useFoundryFallback());
-    panel.querySelector("[data-godice-configure]").addEventListener("click", () => this.renderEffectEditor());
-    this.makePanelDraggable(panel);
-    panel.querySelector("[data-godice-close]").addEventListener("click", () => {
-      panel.remove();
-      this.panel = null;
-    });
-    this.updatePanel();
-  }
 }
 
 Hooks.once("init", registerSettings);
@@ -787,7 +714,7 @@ Hooks.once("ready", async () => {
   const bridge = new FoundryBluetoothDice();
   game.modules.get(MODULE_ID).api = {
     bridge,
-    openPanel: () => game.settings.get(MODULE_ID, "controls") && new GoDiceSettingsApplication().render(true),
+    openPanel: () => new GoDiceSettingsApplication().render(true),
     connect: () => bridge.connect(),
     disconnect: () => bridge.disconnect(),
     getLastRoll: () => bridge.lastRoll,
