@@ -11,11 +11,6 @@ function registerSettings() {
   const settings = [
     ["initiativeBypass", { name: "Initiative bypass", hint: "When enabled, Foundry rolls initiative digitally instead of waiting for your GoDice.", scope: "client", config: true, type: Boolean, default: true }],
     ["nativeD20", { name: "Use GoDice for d20 rolls", hint: "When enabled and connected, normal d20 rolls request a physical GoDice result.", scope: "client", config: false, type: Boolean, default: true }],
-    ["colorNormal", { name: "LED color — normal roll", scope: "client", config: true, type: String, default: "#00dc64" }],
-    ["colorNat20", { name: "LED color — natural 20", scope: "client", config: true, type: String, default: "#ff00ff" }],
-    ["colorNat1", { name: "LED color — natural 1", scope: "client", config: true, type: String, default: "#ff0000" }],
-    ["colorAdvantage", { name: "LED color — advantage", scope: "client", config: true, type: String, default: "#0050ff" }],
-    ["colorDisadvantage", { name: "LED color — disadvantage", scope: "client", config: true, type: String, default: "#ff8c00" }],
     ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice from the Foundry Bluetooth D20 settings window.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
   ];
 
@@ -802,12 +797,17 @@ class FoundryBluetoothDice {
     const editor = root.querySelector("[data-godice-editor]") ?? root;
     const profiles = this.getRollProfiles();
     const profileSelect=editor.querySelector("[data-profile]"), anim=editor.querySelector("[data-animation]"), dur=editor.querySelector("[data-duration]"), list=editor.querySelector("[data-color-list]");
+    const profileNames = {
+      requestedRoll:"Requested Roll", attack:"Attack", abilityCheck:"Ability Check", savingThrow:"Saving Throw",
+      skillCheck:"Skill Check", perception:"Perception", initiative:"Initiative", deathSave:"Death Save",
+      advantage:"Advantage", disadvantage:"Disadvantage", nat20:"Natural 20", nat1:"Natural 1"
+    };
+    const palette = [["Red","#ff0000"],["Green","#00ff00"],["Blue","#0000ff"],["Cyan","#00ffff"],["Pink","#ff00ff"],["Yellow","#ffff00"],["Orange","#ff5000"],["Purple","#8c00ff"]];
     let colors=[];
     const renderColors=()=>{
       list.innerHTML="";
       colors.forEach((color,index)=>{
         const row=document.createElement("div"); row.className="godice-color-row";
-        const palette = [["Red","#ff0000"],["Green","#00ff00"],["Blue","#0000ff"],["Cyan","#00ffff"],["Pink","#ff00ff"],["Yellow","#ffff00"],["Orange","#ff5000"],["Purple","#8c00ff"]];
         row.innerHTML=`<label>Color ${index+1}<select data-color-index="${index}">${palette.map(([name,hex])=>`<option value="${hex}" ${hex.toLowerCase()===String(color).toLowerCase()?"selected":""}>${name}</option>`).join("")}</select></label><button type="button" data-color-remove="${index}" title="Remove color" ${colors.length===1?"disabled":""}>×</button>`;
         list.appendChild(row);
       });
@@ -819,7 +819,14 @@ class FoundryBluetoothDice {
       const profile=profiles[profileSelect.value]??{animation:"none",duration:800,colors:["#00b4ff"]};
       anim.value=profile.animation??"none";dur.value=profile.duration??800;
       editor.querySelector("[data-duration-label]").textContent=`${dur.value} ms`;
-      colors=(profile.colors??["#00b4ff"]).slice(0,7); if(!colors.length)colors=["#00b4ff"]; renderColors();
+      colors=(profile.colors??["#ff0000"]).slice(0,7).map(color=>{
+        const rgb=hexToRgb(color);
+        return palette.reduce((best,[name,hex])=>{
+          const candidate=hexToRgb(hex);
+          const distance=rgb.reduce((sum,channel,i)=>sum+Math.pow(channel-candidate[i],2),0);
+          return distance<best.distance?{hex,distance}:best;
+        },{hex:"#ff0000",distance:Infinity}).hex;
+      }); if(!colors.length)colors=["#ff0000"]; renderColors();
     };
     profileSelect.addEventListener("change",loadProfile);
     anim.addEventListener("change",()=>{});
