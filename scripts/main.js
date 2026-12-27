@@ -86,7 +86,6 @@ class FoundryBluetoothDice {
     this.dice = null;
     this.apiLoaded = false;
     this.apiLoadPromise = null;
-    this.panel = null;
     this.status = "Disconnected";
     this.batteryLevel = null;
     this.requestContext = null;
@@ -97,7 +96,6 @@ class FoundryBluetoothDice {
     this.rollQueue = [];
     this.activePhysicalRoll = null;
     this.originalD20Die = null;
-    this.panelPosition = { left: 24, top: 120 };
     this.ledAnimationTimer = null;
   }
 
@@ -140,8 +138,6 @@ class FoundryBluetoothDice {
   setStatus(message) {
     this.status = message;
     const statusText = this.connected ? "Connected" : "Disconnected";
-    const statusEl = this.panel?.querySelector("[data-godice-status]");
-    if (statusEl) statusEl.textContent = statusText;
     const settingsStatus = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-status]");
     if (settingsStatus) settingsStatus.textContent = statusText;
     const battery = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-battery]");
@@ -151,8 +147,6 @@ class FoundryBluetoothDice {
 
   setResult(value, source = "stable") {
     this.lastRoll = Number(value);
-    const resultEl = this.panel?.querySelector("[data-godice-result]");
-    if (resultEl) resultEl.textContent = String(this.lastRoll);
     console.info(`[${MODULE_ID}] Physical GoDice roll (${source}): ${this.lastRoll}`);
 
     // A settled/movement callback alone is not a roll. Only accept free rolls
@@ -700,48 +694,6 @@ class FoundryBluetoothDice {
     if (value === 20) this.applyRollEffect("nat20", { resultEffect: true });
     else if (value === 1) this.applyRollEffect("nat1", { resultEffect: true });
     else this.applyRollEffect("requestedRoll", { resultEffect: true });
-  }
-
-  makePanelDraggable(panel) {
-    const header = panel.querySelector("header");
-    header.style.cursor = "move";
-    header.style.userSelect = "none";
-    header.addEventListener("pointerdown", (event) => {
-      if (event.target.closest("button")) return;
-      const rect = panel.getBoundingClientRect();
-      const offsetX = event.clientX - rect.left;
-      const offsetY = event.clientY - rect.top;
-      panel.style.left = `${rect.left}px`;
-      panel.style.top = `${rect.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-      header.setPointerCapture(event.pointerId);
-      const move = (moveEvent) => {
-        panel.style.left = `${Math.max(0, moveEvent.clientX - offsetX)}px`;
-        panel.style.top = `${Math.max(0, moveEvent.clientY - offsetY)}px`;
-      };
-      const stop = () => {
-        header.removeEventListener("pointermove", move);
-        header.removeEventListener("pointerup", stop);
-        header.removeEventListener("pointercancel", stop);
-      };
-      header.addEventListener("pointermove", move);
-      header.addEventListener("pointerup", stop);
-      header.addEventListener("pointercancel", stop);
-    });
-  }
-
-  toggleNativeD20() {
-    if (this.activePhysicalRoll || this.rollQueue.length) {
-      this.setStatus("Finish the pending physical roll before changing this setting.");
-      return;
-    }
-    this.nativeD20Enabled = !this.nativeD20Enabled;
-    game.settings.set(MODULE_ID, "nativeD20", this.nativeD20Enabled);
-    this.setStatus(this.nativeD20Enabled
-      ? "Native d20 rolls will use the GoDice when connected."
-      : "Native d20 rolls use Foundry's random dice.");
-    this.updatePanel();
   }
 
   updatePanel() {
