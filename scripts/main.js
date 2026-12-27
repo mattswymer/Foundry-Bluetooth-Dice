@@ -323,15 +323,23 @@ class FoundryBluetoothDice {
       // Build a deterministic native d20 roll; never evaluate a random face first.
       const roll = new Roll("1d20");
       roll.terms = roll.terms.map(term => {
-        if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die ||
-            term?.constructor?.name?.toLowerCase().includes("d20")) {
-          term.results = [{ result: value, active: true, discarded: false }];
-          term._total = value;
-          term._evaluated = true;
-          term.__godiceUsedPhysical = true;
-          term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
-        }
-        return term;
+        if (Number(term?.faces) !== 20) return term;
+        // Foundry's parsed 1d20 may be a generic BasicDie. Recreate it as
+        // dnd5e's D20Die so the native d20 chat card recognizes the result.
+        const D20Die = CONFIG.Dice.D20Die;
+        const evaluatedDie = term instanceof D20Die ? term : new D20Die({
+          ...term,
+          number: 1,
+          faces: 20,
+          method: term.method,
+          options: { ...(term.options ?? {}) }
+        });
+        evaluatedDie.results = [{ result: value, active: true, discarded: false }];
+        evaluatedDie._total = value;
+        evaluatedDie._evaluated = true;
+        evaluatedDie.__godiceUsedPhysical = true;
+        evaluatedDie.options = { ...(evaluatedDie.options ?? {}), __godiceUsedPhysical: true };
+        return evaluatedDie;
       });
       roll._total = value;
       roll._evaluated = true;
@@ -498,7 +506,7 @@ class FoundryBluetoothDice {
   installInitiativeBypass() {
     const bridge = this;
     const markRoll = (roll) => {
-      if (!bridge.bypassInitiative || !roll?.terms) return roll;
+      if (!game.settings.get(MODULE_ID, "initiativeBypass") || !roll?.terms) return roll;
       for (const term of roll.terms) {
         if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) term.__godiceInitiativeBypass = true;
       }
@@ -640,7 +648,9 @@ class FoundryBluetoothDice {
     if (this.dnd5eRollContextHooksInstalled || game.system.id !== "dnd5e") return;
     this.dnd5eRollContextHooksInstalled = true;
 
-    const actorNameFor = config => config?.actor?.name ?? config?.subject?.actor?.name ?? config?.subject?.name ?? config?.actorName ?? "Character";
+    const actorNameFor = (profile, config) => profile === "attack"
+      ? config?.actor?.name ?? config?.subject?.actor?.name ?? config?.actorName ?? "Character"
+      : config?.actor?.name ?? config?.subject?.name ?? config?.subject?.actor?.name ?? config?.actorName ?? "Character";
     const itemNameFor = config => config?.subject?.name ?? config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName;
     const skillNameFor = config => {
       const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
@@ -654,7 +664,7 @@ class FoundryBluetoothDice {
     const markConfig = (profile, config) => {
       if (!config || typeof config !== "object") return;
       config.__godiceRollProfile = profile;
-      const actorName = actorNameFor(config);
+      const actorName = actorNameFor(profile, config);
       const itemName = itemNameFor(config);
       const detail = profile === "perception" ? "perception check" :
         profile === "skillCheck" ? `${skillNameFor(config)} check` :
