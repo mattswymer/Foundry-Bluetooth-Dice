@@ -787,13 +787,13 @@ class FoundryBluetoothDice {
       advantage:"Advantage", disadvantage:"Disadvantage", nat20:"Natural 20", nat1:"Natural 1"
     };
     editor.innerHTML = `
-      <div class="godice-editor-head"><strong>Roll Effect Settings</strong><button type="button" data-editor-close>Close</button></div>
+      <div class="godice-editor-head"><strong>Roll Effect Settings</strong></div>
       <label>Roll type<select data-profile>${Object.entries(profileNames).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
       <label>Color Animation<select data-animation><option value="none">None</option><option value="blink">Blink</option><option value="fade">Fade</option><option value="pulse">Pulse</option><option value="rainbow">Rainbow / Cycle</option></select></label>
       <label>Transition duration <input type="range" min="100" max="5000" step="100" data-duration><span data-duration-label></span></label>
       <div data-color-list></div>
-      <div class="godice-actions"><button type="button" data-color-add>Add Color (+)</button><button type="button" data-editor-save>Save Profile</button></div>
-      <small>Up to 7 colors per profile. Changes save locally for this Foundry client.</small>
+      <div class="godice-actions"><button type="button" data-color-add>Add Color</button><button type="button" data-editor-save>Save</button><button type="button" data-editor-close>Close</button></div>
+      <small>Choose from the eight GoDice LED colors. Up to seven colors per profile.</small>
     `;
     return editor.outerHTML;
   }
@@ -807,10 +807,11 @@ class FoundryBluetoothDice {
       list.innerHTML="";
       colors.forEach((color,index)=>{
         const row=document.createElement("div"); row.className="godice-color-row";
-        row.innerHTML=`<label>Color ${index+1}<input type="color" value="${color}" data-color-index="${index}"></label><button type="button" data-color-remove="${index}" ${colors.length===1?"disabled":""}>−</button>`;
+        const palette = [["Red","#ff0000"],["Green","#00ff00"],["Blue","#0000ff"],["Cyan","#00ffff"],["Pink","#ff00ff"],["Yellow","#ffff00"],["Orange","#ff5000"],["Purple","#8c00ff"]];
+        row.innerHTML=`<label>Color ${index+1}<select data-color-index="${index}">${palette.map(([name,hex])=>`<option value="${hex}" ${hex.toLowerCase()===String(color).toLowerCase()?"selected":""}>${name}</option>`).join("")}</select></label><button type="button" data-color-remove="${index}" title="Remove color" ${colors.length===1?"disabled":""}>×</button>`;
         list.appendChild(row);
       });
-      list.querySelectorAll("input[type=color]").forEach(input=>input.addEventListener("input",e=>{colors[Number(e.target.dataset.colorIndex)]=e.target.value;}));
+      list.querySelectorAll("select[data-color-index]").forEach(input=>input.addEventListener("change",e=>{colors[Number(e.target.dataset.colorIndex)]=e.target.value;}));
       list.querySelectorAll("[data-color-remove]").forEach(button=>button.addEventListener("click",e=>{colors.splice(Number(e.currentTarget.dataset.colorRemove),1);renderColors();}));
       editor.querySelector("[data-color-add]").disabled=colors.length>=7;
     };
@@ -823,7 +824,7 @@ class FoundryBluetoothDice {
     profileSelect.addEventListener("change",loadProfile);
     anim.addEventListener("change",()=>{});
     dur.addEventListener("input",()=>editor.querySelector("[data-duration-label]").textContent=`${dur.value} ms`);
-    editor.querySelector("[data-color-add]").addEventListener("click",()=>{if(colors.length<7){colors.push(colors[colors.length-1]??"#00b4ff");renderColors();}});
+    editor.querySelector("[data-color-add]").addEventListener("click",()=>{if(colors.length<7){colors.push("#ff0000");renderColors();}});
     editor.querySelector("[data-editor-save]").addEventListener("click",async()=>{
       profiles[profileSelect.value]={animation:anim.value,duration:Number(dur.value),colors:[...colors]};
       await game.settings.set(MODULE_ID,"rollProfiles",JSON.stringify(profiles));
