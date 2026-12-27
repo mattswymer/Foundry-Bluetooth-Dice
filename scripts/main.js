@@ -170,8 +170,10 @@ class FoundryBluetoothDice {
       }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
-      // Critical-face effects are applied after Foundry marks kept dice in the
-      // rendered roll card, not on each intermediate advantage/disadvantage throw.
+      // Stop the waiting animation. Kept nat1/nat20 effects are applied after
+      // the evaluated roll card is rendered.
+      this.stopLedAnimation();
+      this.setIdleLed();
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
     }
   }
@@ -191,7 +193,7 @@ class FoundryBluetoothDice {
 
     this.dice.onDiceConnected = (diceId) => {
       this.setStatus("Connected");
-      this.applyRollEffect("requestedRoll");
+      this.setIdleLed();
       this.dice.getBatteryLevel();
       console.info(`[${MODULE_ID}] Connected GoDice device:`, diceId);
     };
@@ -699,7 +701,7 @@ class FoundryBluetoothDice {
     if (resultEffect) {
       this.ledResultTimeout = setTimeout(() => {
         this.stopLedAnimation();
-        this.applyRollEffect("requestedRoll");
+        this.setIdleLed();
       }, Math.max(1000, duration));
     }
   }
@@ -714,7 +716,16 @@ class FoundryBluetoothDice {
     // the same editable profile store; do not read an unregistered setting.
     if (value === 20) this.applyRollEffect("nat20", { resultEffect: true });
     else if (value === 1) this.applyRollEffect("nat1", { resultEffect: true });
-    else this.applyRollEffect("requestedRoll", { resultEffect: true });
+    else this.setIdleLed();
+  }
+
+  setIdleLed() {
+    if (!this.dice) return;
+    const profile = this.getRollProfiles().requestedRoll ?? {};
+    const colors = (profile.colors ?? ["#00b4ff"]).slice(0, 2).map(hexToRgb);
+    const first = colors[0] ?? [0, 180, 255];
+    const second = colors[1] ?? first;
+    this.dice.setLed(first, second);
   }
 
   updatePanel() {
