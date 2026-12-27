@@ -165,6 +165,7 @@ class FoundryBluetoothDice {
     }
 
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
+      this.physicalRollStarted = false;
       const request = this.activePhysicalRoll;
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
@@ -616,10 +617,12 @@ class FoundryBluetoothDice {
   }
   stopLedAnimation() {
     if (this.ledAnimationTimer) clearInterval(this.ledAnimationTimer);
+    if (this.ledResultTimeout) clearTimeout(this.ledResultTimeout);
     this.ledAnimationTimer = null;
+    this.ledResultTimeout = null;
   }
 
-  applyRollEffect(profileKey) {
+  applyRollEffect(profileKey, { resultEffect = false } = {}) {
     if (!this.dice) return;
     this.stopLedAnimation();
     const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().requestedRoll;
@@ -628,33 +631,53 @@ class FoundryBluetoothDice {
     const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
     const c1 = colors[0] ?? [0, 180, 255];
     const c2 = colors[1] ?? c1;
-    if (animation === "none") { this.dice.setLed(c1, c2); return; }
-    if (animation === "blink" || animation === "pulse") {
-      const count = Math.max(1, Math.min(255, Math.round(duration / 250)));
+    const setPair = (a, b = a) => this.dice?.setLed(a, b);
+    if (animation === "none") setPair(c1, c2);
+    else if (animation === "blink" || animation === "pulse") {
+      // Reissue the hardware pulse periodically so the selected effect loops
+      // throughout the pending roll instead of stopping after one firmware burst.
       const on = animation === "blink" ? 12 : 24;
-      const off = Math.max(1, Math.min(255, Math.round((duration / count) / 10) - on));
-      this.dice.pulseLed(count, on, off, c1);
-      return;
-    }
-    if (animation === "fade") {
-      // The GoDice firmware exposes pulse timing, not a true RGB fade curve.
-      // Use a slower soft pulse rather than pretending a hardware fade exists.
-      const count = Math.max(1, Math.min(255, Math.round(duration / 350)));
-      this.dice.pulseLed(count, 22, 13, c1);
-      return;
-    }
-    if (animation === "rainbow" || colors.length > 2) {
-      const rainbow = colors.length > 1 ? colors : [[255,0,0],[255,127,0],[255,255,0],[0,255,0],[0,0,255],[75,0,130],[148,0,211]];
+      const off = animation === "blink" ? 8 : 18;
+      const cycle = Math.max(100, duration);
+      const pulse = () => {
+        if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
+        const idx = Math.floor(Date.now() / cycle) % colors.length;
+        this.dice.pulseLed(3, on, off, colors[idx]);
+      };
+      pulse();
+      this.ledAnimationTimer = setInterval(pulse, cycle);
+    } else if (animation === "fade") {
+      // Interpolate RGB values between each selected palette color in software.
+      let phase = 0;
+      const tickMs = 50;
+      const blend = (a, b, t) => a.map((channel, i) => Math.round(channel + (b[i] - channel) * t));
+      const tick = () => {
+        if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
+        const segment = phase % colors.length;
+        const next = (segment + 1) % colors.length;
+        const t = (phase - Math.floor(phase)) ;
+        const rgb = blend(colors[segment], colors[next], t);
+        setPair(rgb, rgb);
+        phase += tickMs / duration;
+      };
+      tick();
+      this.ledAnimationTimer = setInterval(tick, tickMs);
+    } else if (animation === "rainbow" || colors.length > 2) {
       let index = 0;
-      this.dice.setLed(rainbow[0], rainbow[0]);
+      setPair(colors[0]);
       this.ledAnimationTimer = setInterval(() => {
         if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
-        index = (index + 1) % rainbow.length;
-        this.dice.setLed(rainbow[index], rainbow[index]);
-      }, Math.max(100, Math.min(1000, Math.round(duration / rainbow.length))));
-      return;
+        index = (index + 1) % colors.length;
+        setPair(colors[index]);
+      }, Math.max(100, Math.min(1000, Math.round(duration / colors.length))));
+    } else setPair(c1, c2);
+
+    if (resultEffect) {
+      this.ledResultTimeout = setTimeout(() => {
+        this.stopLedAnimation();
+        this.applyRollEffect("requestedRoll");
+      }, Math.max(1000, duration));
     }
-    this.dice.setLed(c1, c2);
   }
 
   setLedForRollMode(die) {
@@ -665,9 +688,9 @@ class FoundryBluetoothDice {
     if (!this.dice || !Number.isInteger(value)) return;
     // Result profiles override the pre-roll profile. Keep all result behavior in
     // the same editable profile store; do not read an unregistered setting.
-    if (value === 20) this.applyRollEffect("nat20");
-    else if (value === 1) this.applyRollEffect("nat1");
-    else this.applyRollEffect("requestedRoll");
+    if (value === 20) this.applyRollEffect("nat20", { resultEffect: true });
+    else if (value === 1) this.applyRollEffect("nat1", { resultEffect: true });
+    else this.applyRollEffect("requestedRoll", { resultEffect: true });
   }
 
   makePanelDraggable(panel) {
