@@ -702,15 +702,50 @@ class FoundryBluetoothDice {
     // dnd5e emits this after constructing roll terms and before evaluating them.
     // Carry the category directly on each die instance (not shared global state),
     // so overlapping rolls cannot accidentally borrow one another's LED profile.
-    Hooks.on("dnd5e.postRollConfiguration", (rolls, config) => {
-      const profile = config?.__godiceRollProfile;
-      if (!profile || !Array.isArray(rolls)) return;
+    Hooks.on("dnd5e.postRollConfiguration", (rolls, config = {}) => {
+      if (!Array.isArray(rolls)) return;
+
+      // dnd5e 6.x can rebuild its process configuration between preRoll hooks
+      // and this hook. If our custom marker did not survive that rebuild,
+      // recover the roll identity from the live configuration fields here.
+      let profile = config.__godiceRollProfile;
+      const skillId = String(config.skillId ?? config.skill ?? "").toLowerCase();
+      const abilityId = String(config.abilityId ?? config.ability ?? "").toLowerCase();
+      const rollHint = String(config.rollType ?? config.type ?? config.label ?? config.title ?? "").toLowerCase();
+      if (!profile) {
+        if (skillId) profile = skillId === "prc" || skillId.includes("perception") ? "perception" : "skillCheck";
+        else if (rollHint.includes("attack") || config.subject?.attack) profile = "attack";
+        else if (rollHint.includes("death")) profile = "deathSave";
+        else if (rollHint.includes("save") || config.isSave === true) profile = "savingThrow";
+        else if (abilityId && (rollHint.includes("check") || rollHint.includes("test"))) profile = "abilityCheck";
+        else if (abilityId && config.subject === config.actor) profile = "savingThrow";
+        else if (config.subject?.name && config.actor?.name && config.subject !== config.actor) profile = "attack";
+      }
+
+      const subject = config.subject ?? null;
+      const actor = config.actor ?? subject?.actor ?? (subject?.name && subject !== config.actor ? subject : null);
+      const actorName = actor?.name ?? "Character";
+      let detail = profile ? this.profileLabel(profile) : String(config.label ?? config.title ?? "d20 roll").trim();
+      if (profile === "perception" || profile === "skillCheck") {
+        const id = skillId || (profile === "perception" ? "prc" : "");
+        detail = `${CONFIG.DND5E?.skills?.[id]?.label ?? config.skillName ?? (id === "prc" ? "Perception" : id || "Skill")} check`;
+      } else if (profile === "savingThrow" || profile === "abilityCheck") {
+        const ability = CONFIG.DND5E?.abilities?.[abilityId]?.label ?? config.abilityName ?? (abilityId ? abilityId.toUpperCase() : "Ability");
+        detail = profile === "savingThrow" ? `${ability} saving throw` : `${ability} ability check`;
+      } else if (profile === "attack" && subject?.name) {
+        detail = `${subject.name} attack roll`;
+      }
+      const context = config.__godiceRollContext ?? {
+        label: `${actorName} ${detail}`,
+        rollCount: Number(config.roll?.number ?? config.number ?? 1) || 1
+      };
+
       for (const roll of rolls) {
         for (const term of roll?.terms ?? []) {
           if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.toLowerCase().includes("d20")) {
-            term.__godiceRollProfile = profile;
-            term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: 1 };
-            term.__godiceRollContext.rollCount = Math.max(Number(term.__godiceRollContext.rollCount) || 1, Number(term.number) || 1);
+            if (profile) term.__godiceRollProfile = profile;
+            term.__godiceRollContext = { ...context };
+            term.__godiceRollContext.rollCount = Math.max(Number(context.rollCount) || 1, Number(term.number) || 1);
           }
         }
       }
