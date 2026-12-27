@@ -96,7 +96,7 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
       finally { button.disabled = false; await this.render(); }
     });
     root.querySelector("[data-godice-disconnect]")?.addEventListener("click", async () => {
-      bridge?.disconnect();
+      await bridge?.disconnect();
       await this.render();
     });
     root.querySelector("#godice-initiative-bypass")?.addEventListener("change", async event => {
@@ -120,14 +120,11 @@ class FoundryBluetoothDice {
     this.connecting = false;
     this.status = "Disconnected";
     this.batteryLevel = null;
-    this.requestContext = null;
     this.lastRoll = null;
     this.nativeD20Enabled = game.settings.get(MODULE_ID, "nativeD20");
     this.bypassInitiative = game.settings.get(MODULE_ID, "initiativeBypass");
-    this.initiativeRollDepth = 0;
     this.rollQueue = [];
     this.activePhysicalRoll = null;
-    this.originalD20Die = null;
     this.ledAnimationTimer = null;
     this.confirmationPumpTimer = null;
     this.confirmationActive = false;
@@ -271,8 +268,6 @@ class FoundryBluetoothDice {
     };
     this.dice.onMoveStable = (_diceId, value) => {
       this.lastRoll = Number(value);
-      const resultEl = this.panel?.querySelector("[data-godice-result]");
-      if (resultEl) resultEl.textContent = String(this.lastRoll);
       this.setStatus(`Die moved (${value}); waiting for a confirmed roll.`);
     };
 
@@ -490,16 +485,6 @@ class FoundryBluetoothDice {
       catch (error) { request.reject(error); }
     }
     this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
-    this.updatePanel();
-  }
-
-  rejectPendingRolls(error) {
-    if (this.activePhysicalRoll) {
-      clearTimeout(this.activePhysicalRoll.timeout);
-      this.activePhysicalRoll.reject(error);
-      this.activePhysicalRoll = null;
-    }
-    for (const request of this.rollQueue.splice(0)) request.reject(error);
     this.updatePanel();
   }
 
@@ -830,7 +815,7 @@ class FoundryBluetoothDice {
     if (!root) return;
     const connect = root.querySelector("[data-godice-connect]");
     const disconnect = root.querySelector("[data-godice-disconnect]");
-    if (connect) connect.disabled = !this.apiLoaded || this.connected;
+    if (connect) connect.disabled = !this.apiLoaded || this.connected || this.connecting;
     if (disconnect) disconnect.disabled = !this.connected;
     const status = root.querySelector("[data-godice-status]");
     if (status) status.textContent = this.connected ? "Connected" : "Disconnected";
