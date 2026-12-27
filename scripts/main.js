@@ -540,7 +540,16 @@ class FoundryBluetoothDice {
 
   getRollProfiles() {
     try { return JSON.parse(game.settings.get(MODULE_ID, "rollProfiles")); }
-    catch { return {"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}; }
+    catch {
+      return {
+        rollRequest: { animation: "blink", duration: 800, colors: ["#0000ff"] },
+        confirmedRoll: { animation: "pulse", duration: 900, colors: ["#00ff00"] },
+        disadvantage: { animation: "fade", duration: 900, colors: ["#0000ff", "#ffff00"] },
+        advantage: { animation: "pulse", duration: 900, colors: ["#0000ff", "#ff00ff"] },
+        nat20: { animation: "rainbow", duration: 1000, colors: ["#ff00ff", "#00ffff", "#ffff00"] },
+        nat1: { animation: "blink", duration: 1000, colors: ["#ff0000"] }
+      };
+    }
   }
 
   profileLabel(profile) {
