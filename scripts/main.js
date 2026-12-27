@@ -666,7 +666,7 @@ class FoundryBluetoothDice {
       config.__godiceRollProfile = profile;
       const actorName = actorNameFor(profile, config);
       const itemName = itemNameFor(config);
-      const detail = profile === "perception" ? "perception check" :
+      const detail = profile === "perception" ? `${skillNameFor(config)} check` :
         profile === "skillCheck" ? `${skillNameFor(config)} check` :
         profile === "savingThrow" ? `${abilityNameFor(config)} saving throw` :
         profile === "abilityCheck" ? `${abilityNameFor(config)} ability check` :
@@ -694,7 +694,7 @@ class FoundryBluetoothDice {
     });
     Hooks.on("dnd5e.preRollDeathSave", config => markConfig("deathSave", config));
     Hooks.on("dnd5e.preRollInitiative", (_actor, roll) => {
-      if (roll?.terms) for (const term of roll.terms) term.__godiceInitiativeBypass = this.bypassInitiative;
+      if (roll?.terms) for (const term of roll.terms) term.__godiceInitiativeBypass = game.settings.get(MODULE_ID, "initiativeBypass");
     });
 
     // dnd5e emits this after constructing roll terms and before evaluating them.
@@ -705,7 +705,7 @@ class FoundryBluetoothDice {
       if (!profile || !Array.isArray(rolls)) return;
       for (const roll of rolls) {
         for (const term of roll?.terms ?? []) {
-          if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
+          if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.toLowerCase().includes("d20")) {
             term.__godiceRollProfile = profile;
             term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: 1 };
             term.__godiceRollContext.rollCount = Math.max(Number(term.__godiceRollContext.rollCount) || 1, Number(term.number) || 1);
