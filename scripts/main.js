@@ -156,6 +156,10 @@ class FoundryBluetoothDice {
     if (resultEl) resultEl.textContent = String(this.lastRoll);
     console.info(`[${MODULE_ID}] Physical GoDice roll (${source}): ${this.lastRoll}`);
 
+    if (!this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
+      this.createUnrequestedRollChat(this.lastRoll);
+    }
+
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
       const request = this.activePhysicalRoll;
       this.activePhysicalRoll = null;
@@ -257,6 +261,32 @@ class FoundryBluetoothDice {
     });
   }
 
+  async createUnrequestedRollChat(value) {
+    try {
+      const roll = new Roll("1d20");
+      await roll.evaluate();
+      const die = roll.terms.find(term => term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20"));
+      if (die?.results?.length) {
+        die.results[0].result = value;
+        die.results[0].active = true;
+        die.results[0].discarded = false;
+      }
+      roll._total = value;
+      roll._evaluated = true;
+      const content = await roll.render();
+      await ChatMessage.create({
+        roll, content, type: CONST.CHAT_MESSAGE_TYPES.ROLL,
+        speaker: ChatMessage.getSpeaker({ user: game.user }),
+        flavor: "GoDice d20"
+      });
+    } catch (error) {
+      console.error(`[${MODULE_ID}] Could not create custom physical d20 chat roll:`, error);
+      ChatMessage.create({
+        content: `<div class="dice-roll"><div class="dice-flavor">GoDice d20</div><div class="dice-total">${value}</div></div>`,
+        speaker: ChatMessage.getSpeaker({ user: game.user })
+      });
+    }
+  }
   async notifyPrivateRollRequest(request) {
     if (!game.user?.id || typeof ChatMessage?.create !== "function") return;
     const context = request.context ?? {};
@@ -473,7 +503,7 @@ class FoundryBluetoothDice {
         profile === "abilityCheck" ? `${config.abilityName ?? config.ability ?? "ability"} check` :
         profile === "deathSave" ? "death save" : profile === "attack" ? "attack roll" : profile;
       config.__godiceRollContext = {
-        label: [itemName, actorName !== "Character" ? actorName : null, detail].filter(Boolean).join(" "),
+        label: itemName ? `${itemName} ${detail}` : `${actorName} ${detail}`,
         rollCount: Number(config.roll?.number ?? config.number ?? (config.advantage ? 2 : 1)) || 1
       };
       if (profile === "perception" && skill) config.__godiceRollContext.label = `${actorName} perception check`;
