@@ -373,6 +373,7 @@ class FoundryBluetoothDice {
       if (this.activePhysicalRoll !== request) return;
       this.activePhysicalRoll = null;
       request.fulfilled = true;
+      if (request.context && Number(request.context.rollCount) > 1) request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
       this.deleteRollRequestMessage(request);
       try {
         request.resolve(request.fallbackRoll());
@@ -391,16 +392,26 @@ class FoundryBluetoothDice {
   }
 
   resolvePendingWithFallback(reason) {
+    const pending = [];
     if (this.activePhysicalRoll) {
       const request = this.activePhysicalRoll;
       clearTimeout(request.timeout);
       this.activePhysicalRoll = null;
       request.fulfilled = true;
-      this.deleteRollRequestMessage(request);
+      pending.push(request);
       try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
     }
-    for (const request of this.rollQueue.splice(0)) {
-      try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
+    pending.push(...this.rollQueue.splice(0));
+    const requestContexts = new Set(pending.map(request => request.context).filter(Boolean));
+    for (const context of requestContexts) {
+      context.rolledCount = Number(context.rollCount) || 1;
+      const associated = pending.find(request => request.context === context);
+      if (associated) this.deleteRollRequestMessage(associated);
+    }
+    for (const request of pending) {
+      if (request !== this.activePhysicalRoll) {
+        try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
+      }
     }
     this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
     this.updatePanel();
@@ -472,6 +483,7 @@ class FoundryBluetoothDice {
     clearTimeout(request.timeout);
     this.activePhysicalRoll = null;
     request.fulfilled = true;
+    if (request.context) request.context.rolledCount = Number(request.context.rollCount) || 1;
     this.deleteRollRequestMessage(request);
     this.setStatus("Using Foundry's random roll as backup.");
     try {
