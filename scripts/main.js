@@ -104,6 +104,8 @@ class FoundryBluetoothDice {
     this.ledAnimationTimer = null;
     this.confirmationPumpTimer = null;
     this.confirmationActive = false;
+    this.criticalEffectActive = false;
+    this.criticalEffectTimer = null;
   }
 
   get connected() {
@@ -386,7 +388,7 @@ class FoundryBluetoothDice {
   }
 
   pumpRollQueue() {
-    if (this.confirmationActive || this.activePhysicalRoll || !this.rollQueue.length) {
+    if (this.confirmationActive || this.criticalEffectActive || this.activePhysicalRoll || !this.rollQueue.length) {
       this.updatePanel();
       return;
     }
@@ -743,9 +745,23 @@ class FoundryBluetoothDice {
 
   setLedForResult(value) {
     if (!this.dice || !Number.isInteger(value)) return;
-    if (value === 20) this.applyRollEffect("nat20", { resultEffect: true });
-    else if (value === 1) this.applyRollEffect("nat1", { resultEffect: true });
-    else this.setLedForConfirmation();
+    if (value !== 20 && value !== 1) {
+      this.setLedForConfirmation();
+      return;
+    }
+
+    clearTimeout(this.confirmationPumpTimer);
+    this.confirmationActive = false;
+    clearTimeout(this.criticalEffectTimer);
+    this.criticalEffectActive = true;
+    const profileKey = value === 20 ? "nat20" : "nat1";
+    const profile = this.getRollProfiles()[profileKey];
+    const duration = Math.max(1000, Number(profile?.duration) || 1000);
+    this.applyRollEffect(profileKey, { resultEffect: true });
+    this.criticalEffectTimer = setTimeout(() => {
+      this.criticalEffectActive = false;
+      this.pumpRollQueue();
+    }, duration);
   }
 
   setIdleLed() {
