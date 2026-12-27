@@ -1,63 +1,75 @@
 # Foundry Bluetooth D20
 
-A personal Foundry VTT v14 module that connects a GoDice d20 through browser Bluetooth and supplies physical results to native Foundry/D&D5e rolls.
+A Foundry VTT module that connects a GoDice Bluetooth d20 and routes its physical results into native Foundry rolls. Built and verified for Foundry VTT v14 with the D&D5e system 6.x.
 
-## In-world interface
+[![Validate](https://github.com/mattswymer/Foundry-Bluetooth-Dice/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/mattswymer/Foundry-Bluetooth-Dice/actions/workflows/validate.yml)
+[![Latest release](https://img.shields.io/github/v/release/mattswymer/Foundry-Bluetooth-Dice)](https://github.com/mattswymer/Foundry-Bluetooth-Dice/releases/latest)
 
-The module does not create a persistent canvas popup. Open **Game Settings → Foundry Bluetooth D20** to access:
+## Features
 
-- **Connect** — opens the browser's Bluetooth pairing chooser.
-- **Disconnect** — ends the GoDice connection.
-- **Status** — shows connected/disconnected and current activity.
-- **Initiative bypass** — when checked, initiative uses Foundry's digital roll rather than requiring a physical roll.
-- **Configure GoDice** — opens a resizable, minimizable, closable Foundry application window for LED effects.
-
-## LED effects editor
-
-Choose a roll type from the dropdown to edit that profile. Each profile supports animation style, duration/timing, and up to seven colors. Each color has a native color picker and an adjacent remove control. Add colors and press **Save** to persist the profile locally for this Foundry client. Close the editor with its title-bar X when finished.
-
-Profiles include requested roll, attack, ability check, saving throw, skill check, perception, initiative, death save, advantage, disadvantage, natural 20, and natural 1.
-
-The GoDice firmware exposes LED color and pulse controls; some animation styles (such as fade and rainbow cycling) are approximations built from those available commands.
-
-## Roll flow
-
-- A native D&D5e roll requests the physical d20 when GoDice is connected and native physical rolls are enabled.
-- A private chat card describes the pending roll (for example, an attack or perception check) and includes **Foundry roll** as a digital fallback.
-- Rolling the physical die fulfills the pending native roll; the private request card is removed, and the system's normal roll card/calculation/modifiers are retained.
-- For advantage/disadvantage, each required physical d20 is requested in turn and dnd5e applies its keep-high/keep-low calculation.
-- A physical d20 rolled when no request is pending is posted to chat as a custom GoDice d20 roll.
-- Requests time out after two minutes and fall back to Foundry's digital dice. Disconnect also resolves waiting rolls digitally.
-
-This module substitutes physical results for d20 terms only; damage dice and other formula dice continue to roll through Foundry normally.
+- Native d20 fulfillment for D&D5e attack rolls, ability checks, skill checks, saving throws, perception, and death saves.
+- Private pending-roll card with contextual label and a digital Foundry fallback.
+- Sequential physical rolls for advantage and disadvantage; dnd5e retains its normal keep-high/keep-low logic.
+- Initiative bypass to use digital dice instead of requiring a physical roll.
+- Standalone physical d20 rolls posted to chat when no Foundry request is pending.
+- Configurable LED profiles for roll requests, confirmations, advantage/disadvantage, natural 20, and natural 1.
+- Connection status and battery-level display.
 
 ## Requirements
 
-- Foundry VTT v14 (served through HTTPS; Forge qualifies).
-- D&D5e system 6.x recommended.
-- Chrome or Microsoft Edge with Web Bluetooth support.
-- A charged GoDice d20.
+- Foundry VTT v14; D&D5e system 6.x
+- Chrome or Microsoft Edge with Web Bluetooth support
+- Foundry served in a secure browser context (HTTPS; The Forge qualifies)
+- GoDice d20
 
-## Install for testing
+## Install and update
 
-1. Install the module folder in Foundry (or use the workflow ZIP artifact).
-2. Enable **Foundry Bluetooth Dice** in the world.
-3. Open **Game Settings → Foundry Bluetooth D20**.
-4. Click **Connect** and choose your GoDice in the browser Bluetooth picker.
-5. Open **Configure GoDice** to set and save your LED profiles.
-6. Click an ordinary D&D5e attack, check, save, perception, or death-save roll and fulfill the private request by rolling your physical die.
+### Install from the manifest
 
-Bluetooth pairing requires a secure context and an explicit user gesture; the Connect button calls the pairing API directly from its click handler.
+1. In Foundry, open **Setup → Add-on Modules → Install Module**.
+2. Paste this into the **Manifest URL** field: `https://github.com/mattswymer/Foundry-Bluetooth-Dice/releases/latest/download/module.json`
+3. Click **Install** and enable **Foundry Bluetooth Dice** in your world.
 
-## Personal-use note
+For updates, use Foundry's module update workflow. The manifest URL remains stable and resolves to the latest stable release.
 
-The GoDice JavaScript API is bundled locally in this personal-use repository to avoid the MIME/loading issue encountered when retrieving it at runtime. The upstream API has a separate restrictive license; this repository is for private personal use and is not intended for public redistribution or production deployment.
+### Configure and connect
 
-## Validation / remaining runtime testing
+1. Open **Game Settings → Foundry Bluetooth D20 → Configure**.
+2. Click **Connect** and select your GoDice from the browser Bluetooth chooser.
+3. Open **Configure GoDice** to customize and save LED profiles.
+4. Make a native D&D5e d20 roll. The private request card identifies the roll and offers **Foundry roll** as a fallback.
+5. Roll the physical die. Its result fulfills the native roll with normal dnd5e modifiers and chat-card handling.
 
-JavaScript syntax and the module manifest are checked by GitHub Actions. Physical Bluetooth behavior, chat-card interactions, and dnd5e roll contexts require testing in the actual Foundry world/browser.
+Bluetooth pairing requires a secure browser context and direct user gesture; the pairing API is invoked by the Connect button.
 
-## Upstream
+## LED profiles
+
+The editor supports Roll Request, Confirmed Roll, Advantage, Disadvantage, Natural 20, and Natural 1. Each profile supports animation, duration, and up to seven colors. Fade and rainbow cycling are software-driven approximations of the GoDice firmware's LED commands.
+
+## Roll behavior and fallback
+
+- Physical results substitute for d20 terms only. Damage dice and other formula dice remain native Foundry rolls.
+- Advantage/disadvantage requests the required physical dice sequentially.
+- Requests time out after two minutes and resolve with digital dice.
+- Disconnecting resolves pending requests digitally.
+- A physical roll without a pending request is posted as a standalone GoDice d20 result.
+
+## Troubleshooting
+
+- **Connect is unavailable:** wait for API-ready status, confirm Chrome/Edge and HTTPS, then reopen settings.
+- **Bluetooth chooser does not appear:** click Connect directly; pairing requires a user gesture.
+- **A roll is waiting:** roll the die or click **Foundry roll** on the private card.
+- **Settings are missing:** ensure the module is enabled in the active world and inspect the browser console.
+
+## Development and validation
+
+GitHub Actions checks JavaScript syntax and manifest metadata. Bluetooth, chat integration, and dnd5e roll-context validation require Foundry and a physical die. Release automation is tag-driven (`vX.Y.Z`) and packages the manifest and ZIP as GitHub Release assets.
+
+## Licensing and third-party components
+
+Original project code is licensed under the MIT License; see [LICENSE](LICENSE). The bundled GoDice JavaScript API originates from [ParticulaCode/GoDiceJavaScriptAPI](https://github.com/ParticulaCode/GoDiceJavaScriptAPI). Its upstream repository currently provides no explicit license file. The API is a separate third-party component and is not covered by this project's MIT license. Redistribution permission should be confirmed with the upstream owner before public release.
+
+## Acknowledgments
 
 - [GoDice JavaScript API](https://github.com/ParticulaCode/GoDiceJavaScriptAPI)
 - [Official Foundry GoDice module](https://github.com/ParticulaCode/FoundryVTT-GoDice)
