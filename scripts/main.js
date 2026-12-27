@@ -1,10 +1,12 @@
 const MODULE_ID = "foundry-bluetooth-dice";
 const FULFILLMENT_METHOD = "foundry-bluetooth-dice";
+let CORE_DEFAULT_FULFILLMENT_METHOD = "";
 const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
 
 function registerFulfillmentMethod() {
   const fulfillment = CONFIG.Dice?.fulfillment;
   if (!fulfillment?.methods) return;
+  CORE_DEFAULT_FULFILLMENT_METHOD ||= fulfillment.defaultMethod ?? "";
   fulfillment.methods[FULFILLMENT_METHOD] = {
     label: "GoDice Bluetooth",
     icon: "fas fa-dice-d20",
@@ -15,9 +17,9 @@ function registerFulfillmentMethod() {
       return bridge.handleFulfillment(term, options);
     }
   };
-  if (game.settings.get(MODULE_ID, "nativeD20")) {
-    fulfillment.defaultMethod = FULFILLMENT_METHOD;
-  }
+  fulfillment.defaultMethod = game.settings.get(MODULE_ID, "nativeD20")
+    ? FULFILLMENT_METHOD
+    : CORE_DEFAULT_FULFILLMENT_METHOD;
 }
 
 function hexToRgb(hex) {
@@ -199,9 +201,6 @@ class FoundryBluetoothDice {
       }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
-      // Prompt for the next physical die immediately; LED feedback is decorative
-      // and must never hold the roll queue.
-      this.pumpRollQueue();
       // Confirm every accepted die. Critical effects may supersede this later.
       this.confirmationActive = false;
       const confirmationProfile = this.getRollProfiles().confirmedRoll;
@@ -212,6 +211,9 @@ class FoundryBluetoothDice {
       this.confirmationPumpTimer = setTimeout(() => {
         this.confirmationActive = false;
       }, confirmationDuration);
+      // Request the next physical die after feedback starts. Queue progression
+      // never waits for the configured LED duration.
+      this.pumpRollQueue();
     }
   }
 
@@ -519,8 +521,8 @@ class FoundryBluetoothDice {
       const label = String(baseContext.label ?? "d20 roll");
       context = term.__godiceFulfillmentContext = {
         ...baseContext,
-        label: isAdv ? label.replace(/\\s*$/,"") + " with advantage" :
-          isDis ? label.replace(/\\s*$/,"") + " with disadvantage" : label,
+        label: isAdv ? label.trimEnd() + " with advantage" :
+          isDis ? label.trimEnd() + " with disadvantage" : label,
         rollCount: Math.max(1, Number(term.number) || Number(baseContext.rollCount) || 1),
         rolledCount: Number(baseContext.rolledCount) || 0,
         chatMessageId: baseContext.chatMessageId ?? null,
@@ -528,7 +530,7 @@ class FoundryBluetoothDice {
         mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
       };
     }
-    this.setLedForRollMode(term);
+    this.applyRollEffect(isAdv ? "advantage" : isDis ? "disadvantage" : "rollRequest");
     return this.requestPhysicalD20(() => term.randomFace(), context).then(value => {
       term.__godiceUsedPhysical = true;
       term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
@@ -894,7 +896,7 @@ Hooks.once("ready", async () => {
     setNativeD20Enabled: (enabled) => {
       bridge.nativeD20Enabled = Boolean(enabled);
       game.settings.set(MODULE_ID, "nativeD20", bridge.nativeD20Enabled);
-      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = bridge.nativeD20Enabled ? FULFILLMENT_METHOD : "";
+      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = bridge.nativeD20Enabled ? FULFILLMENT_METHOD : CORE_DEFAULT_FULFILLMENT_METHOD;
       bridge.updatePanel();
     }
   };
