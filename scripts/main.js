@@ -8,17 +8,82 @@ function hexToRgb(hex) {
 }
 
 function registerSettings() {
+  game.settings.registerMenu(MODULE_ID, "controls", {
+    name: "Foundry Bluetooth D20",
+    label: "Configure",
+    hint: "Connect your GoDice d20 and configure its roll effects.",
+    icon: "fas fa-dice-d20",
+    type: GoDiceSettingsApplication,
+    restricted: false
+  });
   const settings = [
-    ["initiativeBypass", { name: "Initiative bypass", hint: "Use Foundry digital dice for initiative instead of waiting for physical rolls.", scope: "client", config: true, type: Boolean, default: true }],
-    ["nativeD20", { name: "Use GoDice for d20 rolls", hint: "When enabled and connected, normal d20 rolls request a physical GoDice result.", scope: "client", config: true, type: Boolean, default: true }],
+    ["initiativeBypass", { name: "Initiative bypass", hint: "When enabled, Foundry rolls initiative digitally instead of waiting for your GoDice.", scope: "client", config: true, type: Boolean, default: true }],
+    ["nativeD20", { name: "Use GoDice for d20 rolls", hint: "When enabled and connected, normal d20 rolls request a physical GoDice result.", scope: "client", config: false, type: Boolean, default: true }],
     ["colorNormal", { name: "LED color — normal roll", scope: "client", config: true, type: String, default: "#00dc64" }],
     ["colorNat20", { name: "LED color — natural 20", scope: "client", config: true, type: String, default: "#ff00ff" }],
     ["colorNat1", { name: "LED color — natural 1", scope: "client", config: true, type: String, default: "#ff0000" }],
     ["colorAdvantage", { name: "LED color — advantage", scope: "client", config: true, type: String, default: "#0050ff" }],
     ["colorDisadvantage", { name: "LED color — disadvantage", scope: "client", config: true, type: String, default: "#ff8c00" }],
-    ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice in the floating panel for the visual editor.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
+    ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice from the Foundry Bluetooth D20 settings window.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
   ];
   for (const [key, data] of settings) game.settings.register(MODULE_ID, key, data);
+}
+
+class GoDiceSettingsApplication extends Application {
+  static get defaultOptions() {
+    return foundry.utils.mergeObject(super.defaultOptions, {
+      id: "foundry-bluetooth-d20-settings",
+      title: "Foundry Bluetooth D20",
+      template: null,
+      width: 380,
+      height: "auto",
+      resizable: true,
+      minimizable: true,
+      classes: ["godice-settings-window"]
+    });
+  }
+
+  async _renderInner() {
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    const connected = Boolean(bridge?.connected);
+    const status = bridge?.status ?? "Disconnected";
+    const content = document.createElement("div");
+    content.className = "godice-settings-content";
+    content.innerHTML = `
+      <div class="godice-settings-actions">
+        <button type="button" data-godice-connect ${connected ? "disabled" : ""}>Connect</button>
+        <button type="button" data-godice-disconnect ${connected ? "" : "disabled"}>Disconnect</button>
+      </div>
+      <div class="godice-connection-status"><strong>Status:</strong> <span data-godice-status>${status}</span></div>
+      <div class="form-group">
+        <label for="godice-initiative-bypass">Initiative bypass</label>
+        <input id="godice-initiative-bypass" type="checkbox" ${game.settings.get(MODULE_ID, "initiativeBypass") ? "checked" : ""}>
+        <p class="hint">When checked, Foundry rolls initiative for you using digital dice.</p>
+      </div>
+      <div class="godice-settings-actions"><button type="button" data-godice-configure>Configure GoDice</button></div>
+    `;
+    return $(content);
+  }
+
+  activateListeners(html) {
+    super.activateListeners(html);
+    const root = html[0] ?? html;
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    root.querySelector("[data-godice-connect]")?.addEventListener("click", async () => {
+      await bridge?.connect();
+      this.render(false);
+    });
+    root.querySelector("[data-godice-disconnect]")?.addEventListener("click", () => {
+      bridge?.disconnect();
+      this.render(false);
+    });
+    root.querySelector("#godice-initiative-bypass")?.addEventListener("change", async event => {
+      const enabled = event.currentTarget.checked;
+      await game.settings.set(MODULE_ID, "initiativeBypass", enabled);
+      if (bridge) bridge.bypassInitiative = enabled;
+    });
+    root.querySelector("[data-godice-configure]")?.addEventListener("click", () => bridge?.renderEffectEditor());
+  }
 }
 
 class FoundryBluetoothDice {
@@ -28,6 +93,7 @@ class FoundryBluetoothDice {
     this.apiLoadPromise = null;
     this.panel = null;
     this.status = "API loading…";
+    this.requestContext = null;
     this.lastRoll = null;
     this.nativeD20Enabled = game.settings.get(MODULE_ID, "nativeD20");
     this.bypassInitiative = game.settings.get(MODULE_ID, "initiativeBypass");
@@ -79,6 +145,8 @@ class FoundryBluetoothDice {
     this.status = message;
     const statusEl = this.panel?.querySelector("[data-godice-status]");
     if (statusEl) statusEl.textContent = message;
+    const settingsStatus = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-status]");
+    if (settingsStatus) settingsStatus.textContent = message;
     this.updatePanel();
   }
 
@@ -92,7 +160,9 @@ class FoundryBluetoothDice {
       const request = this.activePhysicalRoll;
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
+      request.fulfilled = true;
       request.resolve(this.lastRoll);
+      this.deleteRollRequestMessage(request);
       this.setLedForResult(this.lastRoll);
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
     }
@@ -182,24 +252,49 @@ class FoundryBluetoothDice {
   requestPhysicalD20(fallbackRoll) {
     if (!this.connected) return Promise.resolve().then(() => fallbackRoll());
     return new Promise((resolve, reject) => {
-      this.rollQueue.push({ resolve, reject, fallbackRoll });
+      this.rollQueue.push({ resolve, reject, fallbackRoll, context: this.requestContext });
       this.pumpRollQueue();
     });
   }
 
-  async notifyPrivateRollRequest() {
+  async notifyPrivateRollRequest(request) {
     if (!game.user?.id || typeof ChatMessage?.create !== "function") return;
-    const content = "<p><strong>GoDice roll requested.</strong> Roll your physical d20 to complete the pending Foundry roll.</p>";
+    const context = request.context ?? {};
+    const label = context.label || "d20 roll";
+    const count = Number(context.rollCount) > 1 ? ` (0/${context.rollCount} rolled)` : "";
+    const content = `
+      <div class="godice-roll-request">
+        <p><strong>Awaiting ${foundry.utils.escapeHTML(label)}${count}…</strong></p>
+        <button type="button" class="godice-foundry-fallback" data-godice-fallback-roll>Foundry roll</button>
+      </div>`;
     try {
-      await ChatMessage.create({
+      const message = await ChatMessage.create({
         content,
         whisper: [game.user.id],
         speaker: ChatMessage.getSpeaker({ user: game.user }),
         flags: { [MODULE_ID]: { physicalRollRequest: true } }
       });
+      request.chatMessageId = message?.id;
+      if (request.fulfilled) this.deleteRollRequestMessage(request);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Could not create private roll-request message:`, error);
     }
+  }
+
+  async deleteRollRequestMessage(request) {
+    const id = request?.chatMessageId;
+    if (!id) return;
+    request.chatMessageId = null;
+    try { await ChatMessage.deleteDocuments([id]); }
+    catch (error) { console.warn(`[${MODULE_ID}] Could not remove completed roll request:`, error); }
+  }
+
+  handleRollRequestChatMessage(message, html) {
+    if (!message?.flags?.[MODULE_ID]?.physicalRollRequest) return;
+    const root = html[0] ?? html;
+    root.querySelector("[data-godice-fallback-roll]")?.addEventListener("click", () => {
+      this.useFoundryFallback();
+    });
   }
 
   pumpRollQueue() {
@@ -216,6 +311,8 @@ class FoundryBluetoothDice {
     request.timeout = setTimeout(() => {
       if (this.activePhysicalRoll !== request) return;
       this.activePhysicalRoll = null;
+      request.fulfilled = true;
+      this.deleteRollRequestMessage(request);
       try {
         request.resolve(request.fallbackRoll());
         this.setStatus("Physical roll timed out. Completed with Foundry digital dice.");
@@ -227,7 +324,7 @@ class FoundryBluetoothDice {
     }, 120000);
     this.activePhysicalRoll = request;
     this.setStatus("Foundry is waiting: roll your physical d20.");
-    this.notifyPrivateRollRequest();
+    this.notifyPrivateRollRequest(request);
     this.dice.setLed([255, 150, 0], [255, 150, 0]);
     this.updatePanel();
   }
@@ -242,6 +339,7 @@ class FoundryBluetoothDice {
     for (const request of this.rollQueue.splice(0)) {
       try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
     }
+    if (this.activePhysicalRoll) { this.activePhysicalRoll.fulfilled = true; this.deleteRollRequestMessage(this.activePhysicalRoll); }
     this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
     this.updatePanel();
   }
@@ -310,6 +408,8 @@ class FoundryBluetoothDice {
     }
     clearTimeout(request.timeout);
     this.activePhysicalRoll = null;
+    request.fulfilled = true;
+    this.deleteRollRequestMessage(request);
     this.setStatus("Using Foundry's random roll as backup.");
     try {
       request.resolve(request.fallbackRoll());
@@ -659,7 +759,8 @@ Hooks.once("ready", async () => {
 
   const bridge = new FoundryBluetoothDice();
   game.modules.get(MODULE_ID).api = {
-    openPanel: () => bridge.renderPanel(),
+    bridge,
+    openPanel: () => game.settings.get(MODULE_ID, "controls") && new GoDiceSettingsApplication().render(true),
     connect: () => bridge.connect(),
     disconnect: () => bridge.disconnect(),
     getLastRoll: () => bridge.lastRoll,
@@ -672,7 +773,7 @@ Hooks.once("ready", async () => {
     }
   };
 
-  bridge.renderPanel();
+  Hooks.on("renderChatMessage", (message, html) => bridge.handleRollRequestChatMessage(message, html));
   try {
     await bridge.loadApi();
     bridge.setStatus("API ready. Connect your GoDice d20.");
