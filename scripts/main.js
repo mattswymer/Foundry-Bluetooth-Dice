@@ -1,5 +1,24 @@
 const MODULE_ID = "foundry-bluetooth-dice";
+const FULFILLMENT_METHOD = "foundry-bluetooth-dice";
 const GODICE_API_URL = new URL("../godice.js", import.meta.url).href;
+
+function registerFulfillmentMethod() {
+  const fulfillment = CONFIG.Dice?.fulfillment;
+  if (!fulfillment?.methods) return;
+  fulfillment.methods[FULFILLMENT_METHOD] = {
+    label: "GoDice Bluetooth",
+    icon: "fas fa-dice-d20",
+    interactive: false,
+    handler: async (term, options = {}) => {
+      const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+      if (!bridge) return term.randomFace();
+      return bridge.handleFulfillment(term, options);
+    }
+  };
+  if (game.settings.get(MODULE_ID, "nativeD20")) {
+    fulfillment.defaultMethod = FULFILLMENT_METHOD;
+  }
+}
 
 function hexToRgb(hex) {
   const value = String(hex ?? "#00b4ff").replace("#", "");
@@ -17,6 +36,8 @@ function registerSettings() {
   // Register visible settings first so a submenu registration issue cannot hide
   // the entire module category from Foundry's SettingsConfig sidebar.
   for (const [key, data] of settings) game.settings.register(MODULE_ID, key, data);
+
+  registerFulfillmentMethod();
 
   try {
     game.settings.registerMenu(MODULE_ID, "controls", {
@@ -161,7 +182,7 @@ class FoundryBluetoothDice {
     // A settled/movement callback alone is not a roll. Only accept free rolls
     // after the hardware emitted onRollStart; pending Foundry requests are explicit.
     if (!this.activePhysicalRoll && !this.physicalRollStarted) return;
-    if (!this.activePhysicalRoll && this.physicalRollStarted && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
+    if (!this.activePhysicalRoll && !this.rollQueue.length && this.physicalRollStarted && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
       this.physicalRollStarted = false;
       this.createUnrequestedRollChat(this.lastRoll);
       this.setLedForConfirmation();
@@ -178,9 +199,11 @@ class FoundryBluetoothDice {
       }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
-      // Confirm every accepted die. Nat1/nat20 effects may supersede this once
-      // Foundry has evaluated and identified the kept physical die.
-      this.confirmationActive = true;
+      // Prompt for the next physical die immediately; LED feedback is decorative
+      // and must never hold the roll queue.
+      this.pumpRollQueue();
+      // Confirm every accepted die. Critical effects may supersede this later.
+      this.confirmationActive = false;
       const confirmationProfile = this.getRollProfiles().confirmedRoll;
       const confirmationDuration = Math.max(1000, Math.min(10000, Number(confirmationProfile?.duration) || 900), confirmationProfile?.animation === "pulse" ? 1360 : 0);
       this.applyRollEffect("confirmedRoll", { resultEffect: true });
@@ -188,7 +211,6 @@ class FoundryBluetoothDice {
       clearTimeout(this.confirmationPumpTimer);
       this.confirmationPumpTimer = setTimeout(() => {
         this.confirmationActive = false;
-        this.pumpRollQueue();
       }, confirmationDuration);
     }
   }
@@ -287,10 +309,13 @@ class FoundryBluetoothDice {
       // Build a deterministic native d20 roll; never evaluate a random face first.
       const roll = new Roll("1d20");
       roll.terms = roll.terms.map(term => {
-        if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
+        if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die ||
+            term?.constructor?.name?.toLowerCase().includes("d20")) {
           term.results = [{ result: value, active: true, discarded: false }];
           term._total = value;
           term._evaluated = true;
+          term.__godiceUsedPhysical = true;
+          term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
         }
         return term;
       });
@@ -312,9 +337,10 @@ class FoundryBluetoothDice {
     const expected = Number(context.rollCount) || 1;
     const completed = Number(context.rolledCount) || 0;
     const progress = expected > 1 ? ` (${completed}/${expected} rolled)` : "";
+    const label = String(context.label ?? "d20 roll").trim();
     return `
       <div class="godice-roll-request">
-        <p><strong>Awaiting GoDice roll${progress}…</strong></p>
+        <p><strong>Awaiting ${label}${progress}…</strong></p>
         <button type="button" class="godice-foundry-fallback" data-godice-fallback-roll>Foundry roll</button>
       </div>`;
   }
@@ -378,19 +404,12 @@ class FoundryBluetoothDice {
 
     // The dnd5e roll is now evaluated and the kept/discarded state is known.
     // Only trigger nat effects for dice actually supplied by the physical die.
-    const roll = message?.roll;
-    for (const term of roll?.terms ?? []) {
-      if (!term?.__godiceUsedPhysical && !term?.options?.__godiceUsedPhysical) continue;
-      const kept = (term.results ?? []).filter(result => result.active && !result.discarded);
-      for (const result of kept) {
-        const face = Number(result.result);
-        if (face === 20 || face === 1) this.setLedForResult(face);
-      }
-    }
+    // Natural 1/20 effects are handled once by createChatMessage, not on
+    // every chat-card render. This hook only wires private-request buttons.
   }
 
   pumpRollQueue() {
-    if (this.confirmationActive || this.criticalEffectActive || this.activePhysicalRoll || !this.rollQueue.length) {
+    if (this.activePhysicalRoll || !this.rollQueue.length) {
       this.updatePanel();
       return;
     }
@@ -476,49 +495,45 @@ class FoundryBluetoothDice {
     }
   }
 
-  installNativeD20Integration() {
-    const fulfillment = CONFIG.Dice?.fulfillment?.methods;
-    if (!fulfillment) {
-      console.warn(`[${MODULE_ID}] Foundry dice fulfillment API unavailable; integration not installed.`);
-      return false;
+  handleFulfillment(term, options = {}) {
+    const isD20 = Number(term?.faces) === 20 ||
+      term?.constructor?.name?.toLowerCase().includes("d20") ||
+      term?.denomination === "d";
+    const nativeEnabled = Boolean(game.settings.get(MODULE_ID, "nativeD20"));
+    if (!isD20 || !nativeEnabled || !this.connected || term.__godiceInitiativeBypass ||
+        options.maximize || options.minimize) {
+      return term.randomFace();
     }
-    const bridge = this;
-    fulfillment.godice = {
-      label: "GoDice Bluetooth",
-      icon: "fas fa-dice-d20",
-      interactive: false,
-      handler: async (term, options = {}) => {
-        if (!bridge.nativeD20Enabled || !bridge.connected || term.__godiceInitiativeBypass || options.maximize || options.minimize) {
-          return term.randomFace();
-        }
-        bridge.setLedForRollMode(term);
-        const mode = String(term.options?.advantageMode ?? "").toLowerCase();
-        const isAdv = mode.includes("advantage") && !mode.includes("disadvantage");
-        const isDis = mode.includes("disadvantage");
-        const baseContext = term.__godiceRollContext ?? { label: bridge.profileLabel(bridge.detectRollProfile(term)) };
-        let context = term.__godiceFulfillmentContext;
-        if (!context) {
-          const baseLabel = String(baseContext.label ?? "d20 roll").replace(/ with (?:Advantage|Disadvantage)$/i, "");
-          context = term.__godiceFulfillmentContext = {
-            ...baseContext,
-            label: isAdv ? `${baseLabel} with Advantage` : isDis ? `${baseLabel} with Disadvantage` : baseLabel,
-            rollCount: Math.max(1, Number(term.number) || 1),
-            rolledCount: Number(baseContext.rolledCount) || 0,
-            chatMessageId: baseContext.chatMessageId ?? null,
-            dieTerm: term,
-            mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
-          };
-        }
-        const value = await bridge.requestPhysicalD20(() => term.randomFace(), context);
-        term.__godiceUsedPhysical = true;
-        term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
-        return value;
-      }
+
+    const mode = Number(options.advantageMode ?? term.options?.advantageMode ?? 0);
+    const isAdv = mode === 1;
+    const isDis = mode === -1;
+    const profile = isAdv ? "advantage" : isDis ? "disadvantage" :
+      (term.__godiceRollProfile ?? this.detectRollProfile(term));
+    const baseContext = term.__godiceRollContext ?? {
+      label: this.profileLabel(profile),
+      rollCount: Math.max(1, Number(term.number) || 1)
     };
-    this.originalD20Die = CONFIG.Dice.D20Die;
-    console.info(`[${MODULE_ID}] Foundry dice fulfillment integration installed.`);
-    this.updatePanel();
-    return true;
+    let context = term.__godiceFulfillmentContext;
+    if (!context) {
+      const label = String(baseContext.label ?? "d20 roll");
+      context = term.__godiceFulfillmentContext = {
+        ...baseContext,
+        label: isAdv ? label.replace(/\\s*$/,"") + " with advantage" :
+          isDis ? label.replace(/\\s*$/,"") + " with disadvantage" : label,
+        rollCount: Math.max(1, Number(term.number) || Number(baseContext.rollCount) || 1),
+        rolledCount: Number(baseContext.rolledCount) || 0,
+        chatMessageId: baseContext.chatMessageId ?? null,
+        dieTerm: term,
+        mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
+      };
+    }
+    this.setLedForRollMode(term);
+    return this.requestPhysicalD20(() => term.randomFace(), context).then(value => {
+      term.__godiceUsedPhysical = true;
+      term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
+      return value;
+    });
   }
 
   useFoundryFallback() {
@@ -581,9 +596,9 @@ class FoundryBluetoothDice {
 
   detectRollProfile(die) {
     if (die?.__godiceInitiativeBypass) return "initiative";
-    const mode = String(die?.options?.advantageMode ?? "").toLowerCase();
-    if (mode.includes("advantage") && !mode.includes("disadvantage")) return "advantage";
-    if (mode.includes("disadvantage")) return "disadvantage";
+    const mode = Number(die?.options?.advantageMode ?? 0);
+    if (mode === 1) return "advantage";
+    if (mode === -1) return "disadvantage";
     const mods = Array.isArray(die?.modifiers) ? die.modifiers : [];
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kh|adv)/i.test(mod))) return "advantage";
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kl|dis)/i.test(mod))) return "disadvantage";
@@ -604,8 +619,8 @@ class FoundryBluetoothDice {
     if (this.dnd5eRollContextHooksInstalled || game.system.id !== "dnd5e") return;
     this.dnd5eRollContextHooksInstalled = true;
 
-    const actorNameFor = config => config?.subject?.actor?.name ?? config?.actor?.name ?? config?.actorName ?? "Character";
-    const itemNameFor = config => config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName;
+    const actorNameFor = config => config?.actor?.name ?? config?.subject?.actor?.name ?? config?.subject?.name ?? config?.actorName ?? "Character";
+    const itemNameFor = config => config?.subject?.name ?? config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName;
     const skillNameFor = config => {
       const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
       const skill = CONFIG.DND5E?.skills?.[skillId];
@@ -661,7 +676,6 @@ class FoundryBluetoothDice {
         for (const term of roll?.terms ?? []) {
           if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
             term.__godiceRollProfile = profile;
-            term.method = "godice";
             term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: 1 };
             term.__godiceRollContext.rollCount = Math.max(Number(term.__godiceRollContext.rollCount) || 1, Number(term.number) || 1);
           }
@@ -880,11 +894,26 @@ Hooks.once("ready", async () => {
     setNativeD20Enabled: (enabled) => {
       bridge.nativeD20Enabled = Boolean(enabled);
       game.settings.set(MODULE_ID, "nativeD20", bridge.nativeD20Enabled);
+      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = bridge.nativeD20Enabled ? FULFILLMENT_METHOD : "";
       bridge.updatePanel();
     }
   };
 
   Hooks.on("renderChatMessageHTML", (message, html) => bridge.handleRollRequestChatMessage(message, html));
+  Hooks.on("createChatMessage", message => {
+    if (message?.author?.id !== game.user.id) return;
+    const rolls = Array.isArray(message.rolls) ? message.rolls : [];
+    for (const roll of rolls) {
+      for (const term of roll?.terms ?? []) {
+        if (!term?.__godiceUsedPhysical && !term?.options?.__godiceUsedPhysical) continue;
+        const kept = (term.results ?? []).filter(result => result.active && !result.discarded);
+        for (const result of kept) {
+          const face = Number(result.result);
+          if (face === 20 || face === 1) bridge.setLedForResult(face);
+        }
+      }
+    }
+  });
   try {
     await bridge.loadApi();
     bridge.setStatus("API ready. Connect your GoDice d20.");
