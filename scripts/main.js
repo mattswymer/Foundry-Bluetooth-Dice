@@ -529,29 +529,47 @@ class FoundryBluetoothDice {
     if (this.dnd5eRollContextHooksInstalled || game.system.id !== "dnd5e") return;
     this.dnd5eRollContextHooksInstalled = true;
 
+    const actorNameFor = config => config?.subject?.actor?.name ?? config?.actor?.name ?? config?.actorName ?? "Character";
+    const itemNameFor = config => config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName;
+    const skillNameFor = config => {
+      const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
+      const skill = CONFIG.DND5E?.skills?.[skillId];
+      return skill?.label ?? config?.skillName ?? config?.skillLabel ?? (skillId === "prc" ? "Perception" : skillId || "Skill");
+    };
+    const abilityNameFor = config => {
+      const abilityId = String(config?.ability ?? config?.abilityId ?? "").toLowerCase();
+      return CONFIG.DND5E?.abilities?.[abilityId]?.label ?? config?.abilityName ?? (abilityId ? abilityId.toUpperCase() : "Ability");
+    };
     const markConfig = (profile, config) => {
       if (!config || typeof config !== "object") return;
       config.__godiceRollProfile = profile;
-      const actorName = config.actor?.name ?? config.actorName ?? "Character";
-      const itemName = config.item?.name ?? config.itemName;
-      const skill = String(config.skillId ?? config.skill ?? "").toLowerCase();
+      const actorName = actorNameFor(config);
+      const itemName = itemNameFor(config);
       const detail = profile === "perception" ? "perception check" :
-        profile === "skillCheck" ? `${config.skillName ?? config.skillLabel ?? "skill"} check` :
-        profile === "savingThrow" ? `${config.abilityName ?? config.ability ?? "saving"} throw` :
-        profile === "abilityCheck" ? `${config.abilityName ?? config.ability ?? "ability"} check` :
+        profile === "skillCheck" ? `${skillNameFor(config)} check` :
+        profile === "savingThrow" ? `${abilityNameFor(config)} saving throw` :
+        profile === "abilityCheck" ? `${abilityNameFor(config)} ability check` :
         profile === "deathSave" ? "death save" : profile === "attack" ? "attack roll" : profile;
+      const label = profile === "attack" && itemName
+        ? `${actorName} ${itemName} attack roll`
+        : `${actorName} ${detail}`;
       config.__godiceRollContext = {
-        label: itemName ? `${itemName} ${detail}` : `${actorName} ${detail}`,
+        label,
         rollCount: Number(config.roll?.number ?? config.number ?? (config.advantage ? 2 : 1)) || 1
       };
-      if (profile === "perception" && skill) config.__godiceRollContext.label = `${actorName} perception check`;
     };
+
     Hooks.on("dnd5e.preRollAttack", config => markConfig("attack", config));
-    Hooks.on("dnd5e.preRollAbilityCheck", config => markConfig("abilityCheck", config));
+    Hooks.on("dnd5e.preRollAbilityCheck", config => {
+      // Skill checks (notably Perception) can emit this later in the hook chain.
+      // Preserve the earlier, more specific category and user-facing label.
+      if (config?.__godiceRollProfile === "perception" || config?.__godiceRollProfile === "skillCheck") return;
+      markConfig("abilityCheck", config);
+    });
     Hooks.on("dnd5e.preRollSavingThrow", config => markConfig("savingThrow", config));
     Hooks.on("dnd5e.preRollSkill", config => {
-      const skill = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
-      markConfig(skill === "prc" || skill.includes("perception") ? "perception" : "skillCheck", config);
+      const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
+      markConfig(skillId === "prc" || skillId.includes("perception") ? "perception" : "skillCheck", config);
     });
     Hooks.on("dnd5e.preRollDeathSave", config => markConfig("deathSave", config));
     Hooks.on("dnd5e.preRollInitiative", (_actor, roll) => {
@@ -575,7 +593,6 @@ class FoundryBluetoothDice {
       }
     });
   }
-
   stopLedAnimation() {
     if (this.ledAnimationTimer) clearInterval(this.ledAnimationTimer);
     this.ledAnimationTimer = null;
