@@ -181,13 +181,14 @@ class FoundryBluetoothDice {
       // Confirm every accepted die. Nat1/nat20 effects may supersede this once
       // Foundry has evaluated and identified the kept physical die.
       this.confirmationActive = true;
+      const confirmationDuration = Math.max(1000, Number(this.getRollProfiles().confirmedRoll?.duration) || 900);
       this.applyRollEffect("confirmedRoll", { resultEffect: true });
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
       clearTimeout(this.confirmationPumpTimer);
       this.confirmationPumpTimer = setTimeout(() => {
         this.confirmationActive = false;
         this.pumpRollQueue();
-      }, 650);
+      }, confirmationDuration);
     }
   }
 
