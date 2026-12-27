@@ -53,7 +53,8 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
     const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
     return {
       connected: Boolean(bridge?.connected),
-      status: bridge?.status ?? "Disconnected",
+      status: bridge?.connected ? "Connected" : "Disconnected",
+      batteryLevel: bridge?.batteryLevel ?? null,
       initiativeBypass: Boolean(game.settings.get(MODULE_ID, "initiativeBypass"))
     };
   }
@@ -86,7 +87,8 @@ class FoundryBluetoothDice {
     this.apiLoaded = false;
     this.apiLoadPromise = null;
     this.panel = null;
-    this.status = "API loading…";
+    this.status = "Disconnected";
+    this.batteryLevel = null;
     this.requestContext = null;
     this.lastRoll = null;
     this.nativeD20Enabled = game.settings.get(MODULE_ID, "nativeD20");
@@ -189,9 +191,15 @@ class FoundryBluetoothDice {
     this.dice.setDieType(window.GoDice.diceTypes.D20);
 
     this.dice.onDiceConnected = (diceId) => {
-      this.setStatus("Connected — GoDice d20 ready.");
+      this.setStatus("Connected");
       this.applyRollEffect("requestedRoll");
+      this.dice.getBatteryLevel();
       console.info(`[${MODULE_ID}] Connected GoDice device:`, diceId);
+    };
+    this.dice.onBatteryLevel = (_diceId, level) => {
+      this.batteryLevel = Number(level);
+      const battery = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-battery]");
+      if (battery) battery.textContent = `${this.batteryLevel}%`;
     };
     this.dice.onDiceDisconnected = () => {
       this.setStatus("Disconnected. Connect again to resume.");
@@ -865,7 +873,7 @@ Hooks.once("ready", async () => {
     }
   };
 
-  Hooks.on("renderChatMessage", (message, html) => bridge.handleRollRequestChatMessage(message, html));
+  Hooks.on("renderChatMessageHTML", (message, html) => bridge.handleRollRequestChatMessage(message, html));
   try {
     await bridge.loadApi();
     bridge.setStatus("API ready. Connect your GoDice d20.");
