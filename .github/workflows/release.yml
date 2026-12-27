@@ -1,0 +1,47 @@
+name: Publish Foundry Module Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate release version
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const manifest = JSON.parse(fs.readFileSync("module.json", "utf8"));
+          const tag = process.env.GITHUB_REF_NAME;
+          if (tag !== `v${manifest.version}`) throw new Error(`Tag ${tag} does not match module version ${manifest.version}`);
+          NODE
+      - name: Check JavaScript syntax
+        run: |
+          node --check scripts/main.js
+          node --check godice.js
+      - name: Package module
+        run: |
+          mkdir -p package/foundry-bluetooth-dice
+          cp module.json README.md LICENSE godice.js package/foundry-bluetooth-dice/
+          cp -r scripts styles templates package/foundry-bluetooth-dice/
+          cd package
+          zip -r ../foundry-bluetooth-dice.zip foundry-bluetooth-dice
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Foundry Bluetooth D20 \${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            module.json
+            foundry-bluetooth-dice.zip
