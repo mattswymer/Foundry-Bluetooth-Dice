@@ -40,7 +40,7 @@ jobs:
       - name: Publish release assets
         uses: softprops/action-gh-release@v2
         with:
-          name: Foundry Bluetooth D20 \${{ github.ref_name }}
+          name: Foundry Bluetooth D20 ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             module.json
