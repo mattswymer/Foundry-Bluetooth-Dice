@@ -1,58 +1,61 @@
-# Foundry Bluetooth Dice
+# Foundry Bluetooth D20
 
-A personal Foundry VTT v14 module that connects a GoDice d20 directly through browser Bluetooth and supplies physical results to native Foundry/D&D5e d20 rolls.
+A personal Foundry VTT v14 module that connects a GoDice d20 through browser Bluetooth and supplies physical results to native Foundry/D&D5e rolls.
 
-## Features
+## In-world interface
 
-- Floating Bluetooth dice panel with connect/disconnect controls and last-result display.
-- Native Foundry/D&D5e d20 integration: when enabled and a GoDice is connected, the physical d20 result is used by the system's existing roll calculation and chat workflow.
-- Covers standard D&D5e d20 roll flows such as attacks, ability and skill checks, saving throws, initiative, and death saves, including advantage/disadvantage (roll the physical die for each d20 needed).
-- FIFO queue for overlapping requests so a physical result is assigned to only one pending d20.
-- LED feedback for connection and pending rolls.
-- Per-roll-type LED profiles with a floating editor: animation (none/blink/fade/pulse/rainbow), transition duration, and up to seven editable colors per profile. Profiles are saved locally for the Foundry client.
-- Toggle **Native d20: ON/OFF** in the panel. OFF, or when no die is connected, Foundry uses its normal random d20.
-- **Initiative bypass: ON/OFF** independently chooses whether initiative is routed to Foundry digital dice (ON, default) or GoDice when connected (OFF). The bypass is designed to avoid making the GM roll a physical die for every NPC in bulk initiative.
-- Pending physical rolls time out after two minutes and fall back to Foundry digital dice instead of aborting the originating roll. Disconnect also resolves queued requests digitally. The panel stays available during API loading and includes a Retry API button.
-- Stable and tilted-settle readings can fulfill physical requests (tilted readings are currently accepted).
+The module does not create a persistent canvas popup. Open **Game Settings → Foundry Bluetooth D20** to access:
 
-This integration is experimental and must be tested in the user's Foundry world/browser. It currently substitutes physical results for d20 terms only; other dice used for damage or other formulas continue to roll through Foundry normally.
+- **Connect** — opens the browser's Bluetooth pairing chooser.
+- **Disconnect** — ends the GoDice connection.
+- **Status** — shows connected/disconnected and current activity.
+- **Initiative bypass** — when checked, initiative uses Foundry's digital roll rather than requiring a physical roll.
+- **Configure GoDice** — opens a resizable, minimizable, closable Foundry application window for LED effects.
+
+## LED effects editor
+
+Choose a roll type from the dropdown to edit that profile. Each profile supports animation style, duration/timing, and up to seven colors. Each color has a native color picker and an adjacent remove control. Add colors and press **Save** to persist the profile locally for this Foundry client. Close the editor with its title-bar X when finished.
+
+Profiles include requested roll, attack, ability check, saving throw, skill check, perception, initiative, death save, advantage, disadvantage, natural 20, and natural 1.
+
+The GoDice firmware exposes LED color and pulse controls; some animation styles (such as fade and rainbow cycling) are approximations built from those available commands.
+
+## Roll flow
+
+- A native D&D5e roll requests the physical d20 when GoDice is connected and native physical rolls are enabled.
+- A private chat card describes the pending roll (for example, an attack or perception check) and includes **Foundry roll** as a digital fallback.
+- Rolling the physical die fulfills the pending native roll; the private request card is removed, and the system's normal roll card/calculation/modifiers are retained.
+- For advantage/disadvantage, each required physical d20 is requested in turn and dnd5e applies its keep-high/keep-low calculation.
+- A physical d20 rolled when no request is pending is posted to chat as a custom GoDice d20 roll.
+- Requests time out after two minutes and fall back to Foundry's digital dice. Disconnect also resolves waiting rolls digitally.
+
+This module substitutes physical results for d20 terms only; damage dice and other formula dice continue to roll through Foundry normally.
 
 ## Requirements
 
-- Foundry VTT v14, served through HTTPS (Forge is HTTPS).
+- Foundry VTT v14 (served through HTTPS; Forge qualifies).
 - D&D5e system 6.x recommended.
 - Chrome or Microsoft Edge with Web Bluetooth support.
-- GoDice d20 charged and available for Bluetooth pairing.
-- A user-initiated Bluetooth connection from the panel.
+- A charged GoDice d20.
 
 ## Install for testing
 
 1. Install the module folder in Foundry (or use the workflow ZIP artifact).
 2. Enable **Foundry Bluetooth Dice** in the world.
-3. The panel appears near the bottom-right of the screen.
-4. Click **Connect d20** and choose the GoDice from the browser Bluetooth picker.
-5. Leave **Native d20: ON**.
-6. Click a normal D&D5e ability check, save, attack, initiative, or death-save roll. Foundry should wait for the physical die to settle, then complete the normal roll and chat card using that face value and the system's modifiers.
-7. For advantage/disadvantage, roll the physical d20 once for each displayed die. Foundry applies keep-high/keep-low normally.
-8. Use **Native d20: OFF** to return to Foundry's random d20 rolls without disconnecting the die.
+3. Open **Game Settings → Foundry Bluetooth D20**.
+4. Click **Connect** and choose your GoDice in the browser Bluetooth picker.
+5. Open **Configure GoDice** to set and save your LED profiles.
+6. Click an ordinary D&D5e attack, check, save, perception, or death-save roll and fulfill the private request by rolling your physical die.
 
-## Browser caveats
-
-Bluetooth pairing requires a secure context and an explicit user gesture. The connect call is made from the panel button click. Browser permission/device selection may need to be repeated after browser or device changes.
+Bluetooth pairing requires a secure context and an explicit user gesture; the Connect button calls the pairing API directly from its click handler.
 
 ## Personal-use note
 
-The GoDice JavaScript API is bundled locally in this personal-use repository to avoid the MIME/loading issue encountered when retrieving it at runtime. The upstream API has a separate restrictive license; this repository is for the user's private personal use and is not intended for public redistribution or production deployment.
+The GoDice JavaScript API is bundled locally in this personal-use repository to avoid the MIME/loading issue encountered when retrieving it at runtime. The upstream API has a separate restrictive license; this repository is for private personal use and is not intended for public redistribution or production deployment.
 
-## Roadmap
+## Validation / remaining runtime testing
 
-- [x] Initial module scaffold and Bluetooth panel.
-- [x] Direct Bluetooth connection request and d20 setup.
-- [x] Capture/display physical stable-roll values.
-- [x] Fulfill native Foundry/D&D5e d20 rolls using GoDice values.
-- [ ] Test native attack/check/save/initiative/death-save flows in the actual Foundry world.
-- [ ] Expand physical-die support beyond d20 where compatible hardware is available.
-- [ ] Reconnection handling and additional settings.
+JavaScript syntax and the module manifest are checked by GitHub Actions. Physical Bluetooth behavior, chat-card interactions, and dnd5e roll contexts require testing in the actual Foundry world/browser.
 
 ## Upstream
 
