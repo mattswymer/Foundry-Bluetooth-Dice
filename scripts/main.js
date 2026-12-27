@@ -485,14 +485,19 @@ class FoundryBluetoothDice {
         const isAdv = mode.includes("advantage") && !mode.includes("disadvantage");
         const isDis = mode.includes("disadvantage");
         const baseContext = term.__godiceRollContext ?? { label: bridge.profileLabel(bridge.detectRollProfile(term)) };
-        const baseLabel = String(baseContext.label ?? "d20 roll").replace(/ with (?:Advantage|Disadvantage)$/i, "");
-        const context = {
-          ...baseContext,
-          label: isAdv ? `${baseLabel} with Advantage` : isDis ? `${baseLabel} with Disadvantage` : baseLabel,
-          rollCount: Math.max(1, Number(term.number) || 1),
-          dieTerm: term,
-          mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
-        };
+        let context = term.__godiceFulfillmentContext;
+        if (!context) {
+          const baseLabel = String(baseContext.label ?? "d20 roll").replace(/ with (?:Advantage|Disadvantage)$/i, "");
+          context = term.__godiceFulfillmentContext = {
+            ...baseContext,
+            label: isAdv ? `${baseLabel} with Advantage` : isDis ? `${baseLabel} with Disadvantage` : baseLabel,
+            rollCount: Math.max(1, Number(term.number) || 1),
+            rolledCount: Number(baseContext.rolledCount) || 0,
+            chatMessageId: baseContext.chatMessageId ?? null,
+            dieTerm: term,
+            mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
+          };
+        }
         const value = await bridge.requestPhysicalD20(() => term.randomFace(), context);
         term.__godiceUsedPhysical = true;
         return value;
