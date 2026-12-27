@@ -1,0 +1,13 @@
+<section class="godice-settings-content">
+  <div class="godice-settings-actions">
+    <button type="button" data-godice-connect {{#if connected}}disabled{{/if}}>Connect</button>
+    <button type="button" data-godice-disconnect {{#unless connected}}disabled{{/unless}}>Disconnect</button>
+  </div>
+  <div class="godice-connection-status"><strong>Status:</strong> <span data-godice-status>{{status}}</span></div>
+  <div class="form-group">
+    <label for="godice-initiative-bypass">Initiative bypass</label>
+    <input id="godice-initiative-bypass" type="checkbox" {{#if initiativeBypass}}checked{{/if}}>
+    <p class="hint">When checked, Foundry rolls initiative for you using digital dice.</p>
+  </div>
+  <div class="godice-settings-actions"><button type="button" data-godice-configure>Configure GoDice</button></div>
+</section>
