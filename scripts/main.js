@@ -682,6 +682,7 @@ class FoundryBluetoothDice {
     const colors = (profile?.colors ?? ["#00b4ff"]).slice(0, 7).map(hexToRgb);
     const animation = profile?.animation ?? "none";
     const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
+    let resultDisplayDuration = Math.max(1000, duration);
     const c1 = colors[0] ?? [0, 180, 255];
     const c2 = colors[1] ?? c1;
     const setPair = (a, b = a) => this.dice?.setLed(a, b);
@@ -691,7 +692,11 @@ class FoundryBluetoothDice {
       // throughout the pending roll instead of stopping after one firmware burst.
       const on = animation === "blink" ? 12 : 24;
       const off = animation === "blink" ? 8 : 18;
-      const cycle = Math.max(100, duration);
+      // A hardware pulse burst is three pulses. Let the whole burst finish
+      // before changing colors or terminating a result effect.
+      const burstDuration = (on + off) * 10 * 3;
+      const cycle = Math.max(duration, burstDuration + 100);
+      if (resultEffect) resultDisplayDuration = Math.max(resultDisplayDuration, cycle);
       const pulse = () => {
         if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
         const idx = Math.floor(Date.now() / cycle) % colors.length;
@@ -730,7 +735,7 @@ class FoundryBluetoothDice {
         this.stopLedAnimation();
         if (this.activePhysicalRoll) this.setLedForRollMode(this.activePhysicalRoll.context?.dieTerm);
         else this.setIdleLed();
-      }, Math.max(1000, duration));
+      }, resultDisplayDuration);
     }
   }
 
