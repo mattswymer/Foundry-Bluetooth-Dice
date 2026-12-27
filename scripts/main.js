@@ -55,6 +55,7 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
       connected: Boolean(bridge?.connected),
       status: bridge?.connected ? "Connected" : "Disconnected",
       batteryLevel: bridge?.batteryLevel ?? null,
+      batteryLabel: bridge?.batteryLevel == null ? "—" : `${bridge.batteryLevel}%`,
       initiativeBypass: Boolean(game.settings.get(MODULE_ID, "initiativeBypass"))
     };
   }
