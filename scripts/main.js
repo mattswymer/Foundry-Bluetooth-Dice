@@ -367,7 +367,7 @@ class FoundryBluetoothDice {
     // Only trigger nat effects for dice actually supplied by the physical die.
     const roll = message?.roll;
     for (const term of roll?.terms ?? []) {
-      if (!term?.__godiceUsedPhysical) continue;
+      if (!term?.__godiceUsedPhysical && !term?.options?.__godiceUsedPhysical) continue;
       const kept = (term.results ?? []).filter(result => result.active && !result.discarded);
       for (const result of kept) {
         const face = Number(result.result);
@@ -498,6 +498,7 @@ class FoundryBluetoothDice {
         }
         const value = await bridge.requestPhysicalD20(() => term.randomFace(), context);
         term.__godiceUsedPhysical = true;
+        term.options = { ...(term.options ?? {}), __godiceUsedPhysical: true };
         return value;
       }
     };
