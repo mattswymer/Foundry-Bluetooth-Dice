@@ -11,7 +11,7 @@ function registerSettings() {
   const settings = [
     ["initiativeBypass", { name: "Initiative bypass", hint: "When enabled, Foundry rolls initiative digitally instead of waiting for your GoDice.", scope: "client", config: true, type: Boolean, default: true }],
     ["nativeD20", { name: "Use GoDice for d20 rolls", hint: "When enabled and connected, normal d20 rolls request a physical GoDice result.", scope: "client", config: false, type: Boolean, default: true }],
-    ["rollProfiles", { name: "GoDice roll effects", hint: "Open Configure GoDice from the Foundry Bluetooth D20 settings window.", scope: "client", config: false, type: String, default: JSON.stringify({"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}) }]
+    ["rollProfiles", { name: "GoDice dice effects", hint: "Configure GoDice effects in the Foundry Bluetooth D20 Configure window.", scope: "client", config: false, type: String, default: JSON.stringify({"rollRequest":{"animation":"blink","duration":800,"colors":["#0000ff"]},"confirmedRoll":{"animation":"pulse","duration":900,"colors":["#00ff00"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0000ff","#ff00ff"]},"disadvantage":{"animation":"fade","duration":900,"colors":["#0000ff","#ffff00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000"]}}) }]
   ];
 
   // Register visible settings first so a submenu registration issue cannot hide
@@ -41,7 +41,7 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
       resizable: true,
       minimizable: true
     },
-    position: { width: 380, height: "auto" },
+    position: { width: 500, height: "auto" },
     classes: ["godice-settings-window"]
   });
 
@@ -78,7 +78,11 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
       await game.settings.set(MODULE_ID, "initiativeBypass", enabled);
       if (bridge) bridge.bypassInitiative = enabled;
     });
-    root.querySelector("[data-godice-configure]")?.addEventListener("click", () => bridge?.renderEffectEditor());
+    const effectSettings = root.querySelector("[data-godice-effect-settings]");
+    if (effectSettings && bridge) {
+      effectSettings.innerHTML = bridge.buildEffectEditorContent();
+      bridge.activateEffectEditorListeners(effectSettings);
+    }
   }
 }
 
@@ -98,6 +102,7 @@ class FoundryBluetoothDice {
     this.activePhysicalRoll = null;
     this.originalD20Die = null;
     this.ledAnimationTimer = null;
+    this.confirmationPumpTimer = null;
   }
 
   get connected() {
@@ -156,7 +161,7 @@ class FoundryBluetoothDice {
     if (!this.activePhysicalRoll && this.physicalRollStarted && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
       this.physicalRollStarted = false;
       this.createUnrequestedRollChat(this.lastRoll);
-      this.setLedForResult(this.lastRoll);
+      this.setLedForConfirmation();
     }
 
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
@@ -170,11 +175,12 @@ class FoundryBluetoothDice {
       }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
-      // Stop the waiting animation. Kept nat1/nat20 effects are applied after
-      // the evaluated roll card is rendered.
-      this.stopLedAnimation();
-      this.setIdleLed();
+      // Confirm every accepted die. Nat1/nat20 effects may supersede this once
+      // Foundry has evaluated and identified the kept physical die.
+      this.applyRollEffect("confirmedRoll", { resultEffect: true });
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
+      clearTimeout(this.confirmationPumpTimer);
+      this.confirmationPumpTimer = setTimeout(() => this.pumpRollQueue(), 650);
     }
   }
 
@@ -215,7 +221,6 @@ class FoundryBluetoothDice {
     this.dice.onStable = (_diceId, value) => {
       this.setResult(value);
       this.setStatus(`Roll captured: ${value}`);
-      this.pumpRollQueue();
     };
     this.dice.onFakeStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -224,8 +229,6 @@ class FoundryBluetoothDice {
     this.dice.onTiltStable = (_diceId, _xyz, value) => {
       this.setResult(value, "tilted");
       this.setStatus(`Tilted settle reading accepted as Foundry roll: ${value}.`);
-      this.setLedForResult(Number(value));
-      this.pumpRollQueue();
     };
     this.dice.onMoveStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -297,13 +300,12 @@ class FoundryBluetoothDice {
     }
   }
   buildRollRequestContent(context = {}) {
-    const label = context.label || "d20 roll";
     const expected = Number(context.rollCount) || 1;
     const completed = Number(context.rolledCount) || 0;
     const progress = expected > 1 ? ` (${completed}/${expected} rolled)` : "";
     return `
       <div class="godice-roll-request">
-        <p><strong>Awaiting ${foundry.utils.escapeHTML(label)}${progress}…</strong></p>
+        <p><strong>Awaiting GoDice roll${progress}…</strong></p>
         <button type="button" class="godice-foundry-fallback" data-godice-fallback-roll>Foundry roll</button>
       </div>`;
   }
@@ -651,7 +653,7 @@ class FoundryBluetoothDice {
   applyRollEffect(profileKey, { resultEffect = false } = {}) {
     if (!this.dice) return;
     this.stopLedAnimation();
-    const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().requestedRoll;
+    const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().rollRequest;
     const colors = (profile?.colors ?? ["#00b4ff"]).slice(0, 7).map(hexToRgb);
     const animation = profile?.animation ?? "none";
     const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
@@ -707,23 +709,27 @@ class FoundryBluetoothDice {
   }
 
   setLedForRollMode(die) {
-    this.applyRollEffect(this.detectRollProfile(die));
+    const detected = this.detectRollProfile(die);
+    const profile = detected === "advantage" || detected === "disadvantage" ? detected : "rollRequest";
+    this.applyRollEffect(profile);
+  }
+
+  setLedForConfirmation() {
+    this.applyRollEffect("confirmedRoll", { resultEffect: true });
   }
 
   setLedForResult(value) {
     if (!this.dice || !Number.isInteger(value)) return;
-    // Result profiles override the pre-roll profile. Keep all result behavior in
-    // the same editable profile store; do not read an unregistered setting.
     if (value === 20) this.applyRollEffect("nat20", { resultEffect: true });
     else if (value === 1) this.applyRollEffect("nat1", { resultEffect: true });
-    else this.setIdleLed();
+    else this.setLedForConfirmation();
   }
 
   setIdleLed() {
     if (!this.dice) return;
-    const profile = this.getRollProfiles().requestedRoll ?? {};
-    const colors = (profile.colors ?? ["#00b4ff"]).slice(0, 2).map(hexToRgb);
-    const first = colors[0] ?? [0, 180, 255];
+    const profile = this.getRollProfiles().rollRequest ?? {};
+    const colors = (profile.colors ?? ["#0000ff"]).slice(0, 2).map(hexToRgb);
+    const first = colors[0] ?? [0, 0, 255];
     const second = colors[1] ?? first;
     this.dice.setLed(first, second);
   }
@@ -782,9 +788,8 @@ class FoundryBluetoothDice {
     editor.dataset.godiceEditor = "true";
     editor.className = "godice-editor";
     const profileNames = {
-      requestedRoll:"Requested Roll", attack:"Attack", abilityCheck:"Ability Check", savingThrow:"Saving Throw",
-      skillCheck:"Skill Check", perception:"Perception", initiative:"Initiative", deathSave:"Death Save",
-      advantage:"Advantage", disadvantage:"Disadvantage", nat20:"Natural 20", nat1:"Natural 1"
+      rollRequest:"Roll Request", confirmedRoll:"Confirmed Roll",
+      disadvantage:"Disadvantage", advantage:"Advantage", nat20:"Natural 20", nat1:"Natural 1"
     };
     editor.innerHTML = `
       <div class="godice-editor-head"><strong>Roll Effect Settings</strong></div>
@@ -803,9 +808,8 @@ class FoundryBluetoothDice {
     const profiles = this.getRollProfiles();
     const profileSelect=editor.querySelector("[data-profile]"), anim=editor.querySelector("[data-animation]"), dur=editor.querySelector("[data-duration]"), list=editor.querySelector("[data-color-list]");
     const profileNames = {
-      requestedRoll:"Requested Roll", attack:"Attack", abilityCheck:"Ability Check", savingThrow:"Saving Throw",
-      skillCheck:"Skill Check", perception:"Perception", initiative:"Initiative", deathSave:"Death Save",
-      advantage:"Advantage", disadvantage:"Disadvantage", nat20:"Natural 20", nat1:"Natural 1"
+      rollRequest:"Roll Request", confirmedRoll:"Confirmed Roll",
+      disadvantage:"Disadvantage", advantage:"Advantage", nat20:"Natural 20", nat1:"Natural 1"
     };
     const palette = [["Red","#ff0000"],["Green","#00ff00"],["Blue","#0000ff"],["Cyan","#00ffff"],["Pink","#ff00ff"],["Yellow","#ffff00"],["Orange","#ff5000"],["Purple","#8c00ff"]];
     let colors=[];
