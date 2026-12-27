@@ -486,9 +486,9 @@ class FoundryBluetoothDice {
       return;
     }
     const context = first.context;
-    const remaining = [first, ...this.rollQueue.splice(0).filter(request => request.context === context)];
-    const unrelated = this.rollQueue.splice(0);
-    this.rollQueue.push(...unrelated);
+    const queued = this.rollQueue.splice(0);
+    const remaining = [first, ...queued.filter(request => request.context === context)];
+    this.rollQueue.push(...queued.filter(request => request.context !== context));
     for (const request of remaining) {
       clearTimeout(request.timeout);
       request.fulfilled = true;
