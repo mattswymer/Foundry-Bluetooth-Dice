@@ -768,7 +768,9 @@ class FoundryBluetoothDice {
       };
       tick();
       this.ledAnimationTimer = setInterval(tick, tickMs);
-    } else if (animation === "rainbow" || colors.length > 2) {
+    } else if (animation === "rainbow") {
+      // Rainbow/cycle is explicit; a multi-color palette must not silently
+      // override a user-selected blink, pulse, fade, or none animation.
       let index = 0;
       setPair(colors[0]);
       this.ledAnimationTimer = setInterval(() => {
