@@ -539,17 +539,25 @@ class FoundryBluetoothDice {
   }
 
   getRollProfiles() {
-    try { return JSON.parse(game.settings.get(MODULE_ID, "rollProfiles")); }
-    catch {
-      return {
-        rollRequest: { animation: "blink", duration: 800, colors: ["#0000ff"] },
-        confirmedRoll: { animation: "pulse", duration: 900, colors: ["#00ff00"] },
-        disadvantage: { animation: "fade", duration: 900, colors: ["#0000ff", "#ffff00"] },
-        advantage: { animation: "pulse", duration: 900, colors: ["#0000ff", "#ff00ff"] },
-        nat20: { animation: "rainbow", duration: 1000, colors: ["#ff00ff", "#00ffff", "#ffff00"] },
-        nat1: { animation: "blink", duration: 1000, colors: ["#ff0000"] }
-      };
-    }
+    const defaults = {
+      rollRequest: { animation: "blink", duration: 800, colors: ["#0000ff"] },
+      confirmedRoll: { animation: "pulse", duration: 900, colors: ["#00ff00"] },
+      disadvantage: { animation: "fade", duration: 900, colors: ["#0000ff", "#ffff00"] },
+      advantage: { animation: "pulse", duration: 900, colors: ["#0000ff", "#ff00ff"] },
+      nat20: { animation: "rainbow", duration: 1000, colors: ["#ff00ff", "#00ffff", "#ffff00"] },
+      nat1: { animation: "blink", duration: 1000, colors: ["#ff0000"] }
+    };
+    let stored = {};
+    try { stored = JSON.parse(game.settings.get(MODULE_ID, "rollProfiles")) ?? {}; }
+    catch { /* fall back to the defaults below */ }
+    return {
+      rollRequest: stored.rollRequest ?? stored.requestedRoll ?? defaults.rollRequest,
+      confirmedRoll: stored.confirmedRoll ?? defaults.confirmedRoll,
+      disadvantage: stored.disadvantage ?? defaults.disadvantage,
+      advantage: stored.advantage ?? defaults.advantage,
+      nat20: stored.nat20 ?? defaults.nat20,
+      nat1: stored.nat1 ?? defaults.nat1
+    };
   }
 
   profileLabel(profile) {
