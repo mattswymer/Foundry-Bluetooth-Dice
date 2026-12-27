@@ -840,7 +840,7 @@ class FoundryBluetoothDice {
     editor.querySelector("[data-editor-save]").addEventListener("click",async()=>{
       profiles[profileSelect.value]={animation:anim.value,duration:Number(dur.value),colors:[...colors]};
       await game.settings.set(MODULE_ID,"rollProfiles",JSON.stringify(profiles));
-      this.setStatus(`Saved ${profileNames[profileSelect.value]} LED profile.`);
+      ui.notifications.info(`Saved ${profileNames[profileSelect.value]} GoDice effect.`);
     });
     editor.querySelector("[data-editor-close]")?.addEventListener("click",()=>this.effectEditor?.close());
     loadProfile();
