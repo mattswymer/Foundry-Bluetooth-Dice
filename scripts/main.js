@@ -249,10 +249,10 @@ class FoundryBluetoothDice {
     this.setStatus("Disconnected.");
   }
 
-  requestPhysicalD20(fallbackRoll) {
+  requestPhysicalD20(fallbackRoll, context = {}) {
     if (!this.connected) return Promise.resolve().then(() => fallbackRoll());
     return new Promise((resolve, reject) => {
-      this.rollQueue.push({ resolve, reject, fallbackRoll, context: this.requestContext });
+      this.rollQueue.push({ resolve, reject, fallbackRoll, context });
       this.pumpRollQueue();
     });
   }
@@ -334,6 +334,8 @@ class FoundryBluetoothDice {
       const request = this.activePhysicalRoll;
       clearTimeout(request.timeout);
       this.activePhysicalRoll = null;
+      request.fulfilled = true;
+      this.deleteRollRequestMessage(request);
       try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
     }
     for (const request of this.rollQueue.splice(0)) {
@@ -390,7 +392,8 @@ class FoundryBluetoothDice {
           return super._roll(options);
         }
         bridge.setLedForRollMode(this);
-        return bridge.requestPhysicalD20(() => super._roll(options));
+        const context = this.__godiceRollContext ?? { label: bridge.profileLabel(bridge.detectRollProfile(this)), rollCount: Number(this.number) || 1 };
+        return bridge.requestPhysicalD20(() => super._roll(options), context);
       }
     }
 
@@ -426,6 +429,16 @@ class FoundryBluetoothDice {
     catch { return {"requestedRoll":{"animation":"blink","duration":800,"colors":["#00b4ff","#ffffff"]},"attack":{"animation":"blink","duration":800,"colors":["#ff3300","#ffcc00"]},"abilityCheck":{"animation":"fade","duration":1200,"colors":["#00dc64"]},"savingThrow":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"skillCheck":{"animation":"fade","duration":1000,"colors":["#00dc64"]},"perception":{"animation":"pulse","duration":1000,"colors":["#ffff00","#00b4ff"]},"initiative":{"animation":"blink","duration":700,"colors":["#ff8c00"]},"deathSave":{"animation":"blink","duration":700,"colors":["#ff0000","#ffffff"]},"advantage":{"animation":"pulse","duration":900,"colors":["#0050ff"]},"disadvantage":{"animation":"blink","duration":900,"colors":["#ff8c00"]},"nat20":{"animation":"rainbow","duration":1000,"colors":["#ff00ff","#00ffff","#ffff00"]},"nat1":{"animation":"blink","duration":1000,"colors":["#ff0000","#ffffff"]}}; }
   }
 
+  profileLabel(profile) {
+    const labels = {
+      attack: "attack roll", abilityCheck: "ability check", savingThrow: "saving throw",
+      skillCheck: "skill check", perception: "perception check", initiative: "initiative roll",
+      deathSave: "death save", advantage: "roll with advantage", disadvantage: "roll with disadvantage",
+      nat20: "natural 20", nat1: "natural 1", requestedRoll: "d20 roll"
+    };
+    return labels[profile] ?? "d20 roll";
+  }
+
   detectRollProfile(die) {
     if (die?.__godiceInitiativeBypass) return "initiative";
     if (die?.__godiceRollProfile) return die.__godiceRollProfile;
@@ -451,6 +464,19 @@ class FoundryBluetoothDice {
     const markConfig = (profile, config) => {
       if (!config || typeof config !== "object") return;
       config.__godiceRollProfile = profile;
+      const actorName = config.actor?.name ?? config.actorName ?? "Character";
+      const itemName = config.item?.name ?? config.itemName;
+      const skill = String(config.skillId ?? config.skill ?? "").toLowerCase();
+      const detail = profile === "perception" ? "perception check" :
+        profile === "skillCheck" ? `${config.skillName ?? config.skillLabel ?? "skill"} check` :
+        profile === "savingThrow" ? `${config.abilityName ?? config.ability ?? "saving"} throw` :
+        profile === "abilityCheck" ? `${config.abilityName ?? config.ability ?? "ability"} check` :
+        profile === "deathSave" ? "death save" : profile === "attack" ? "attack roll" : profile;
+      config.__godiceRollContext = {
+        label: [itemName, actorName !== "Character" ? actorName : null, detail].filter(Boolean).join(" "),
+        rollCount: Number(config.roll?.number ?? config.number ?? (config.advantage ? 2 : 1)) || 1
+      };
+      if (profile === "perception" && skill) config.__godiceRollContext.label = `${actorName} perception check`;
     };
     Hooks.on("dnd5e.preRollAttack", config => markConfig("attack", config));
     Hooks.on("dnd5e.preRollAbilityCheck", config => markConfig("abilityCheck", config));
@@ -474,6 +500,7 @@ class FoundryBluetoothDice {
         for (const term of roll?.terms ?? []) {
           if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
             term.__godiceRollProfile = profile;
+            term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: Number(term.number) || 1 };
           }
         }
       }
