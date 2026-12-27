@@ -445,48 +445,61 @@ class FoundryBluetoothDice {
   }
 
   installNativeD20Integration() {
-    const baseDie = CONFIG.Dice?.D20Die;
-    if (!baseDie || this.originalD20Die) {
-      console.warn(`[${MODULE_ID}] D&D5e D20Die class not found; native integration was not installed.`);
+    const fulfillment = CONFIG.Dice?.fulfillment?.methods;
+    if (!fulfillment) {
+      console.warn(`[${MODULE_ID}] Foundry dice fulfillment API unavailable; integration not installed.`);
       return false;
     }
-
-    this.originalD20Die = baseDie;
     const bridge = this;
-    class GoDiceD20Die extends baseDie {
-      async _roll(options = {}) {
-        if (!bridge.nativeD20Enabled || !bridge.connected || this.__godiceInitiativeBypass || options.maximize || options.minimize) {
-          return super._roll(options);
+    fulfillment.godice = {
+      label: "GoDice Bluetooth",
+      icon: "fas fa-dice-d20",
+      interactive: false,
+      handler: async (term, options = {}) => {
+        if (!bridge.nativeD20Enabled || !bridge.connected || term.__godiceInitiativeBypass || options.maximize || options.minimize) {
+          return term.randomFace();
         }
-        bridge.setLedForRollMode(this);
-        const context = this.__godiceRollContext ?? { label: bridge.profileLabel(bridge.detectRollProfile(this)), rollCount: Number(this.number) || 1 };
-        return bridge.requestPhysicalD20(() => super._roll(options), context);
+        bridge.setLedForRollMode(term);
+        const mode = String(term.options?.advantageMode ?? "").toLowerCase();
+        const isAdv = mode.includes("advantage") && !mode.includes("disadvantage");
+        const isDis = mode.includes("disadvantage");
+        const baseContext = term.__godiceRollContext ?? { label: bridge.profileLabel(bridge.detectRollProfile(term)) };
+        const baseLabel = String(baseContext.label ?? "d20 roll").replace(/ with (?:Advantage|Disadvantage)$/i, "");
+        const context = {
+          ...baseContext,
+          label: isAdv ? `${baseLabel} with Advantage` : isDis ? `${baseLabel} with Disadvantage` : baseLabel,
+          rollCount: Math.max(1, Number(term.number) || 1)
+        };
+        return bridge.requestPhysicalD20(() => term.randomFace(), context);
       }
-    }
-
-    CONFIG.Dice.D20Die = GoDiceD20Die;
-    console.info(`[${MODULE_ID}] Native Foundry/D&D5e d20 integration installed.`);
+    };
+    this.originalD20Die = CONFIG.Dice.D20Die;
+    console.info(`[${MODULE_ID}] Foundry dice fulfillment integration installed.`);
     this.updatePanel();
     return true;
   }
 
   useFoundryFallback() {
-    const request = this.activePhysicalRoll;
-    if (!request?.fallbackRoll) {
+    const first = this.activePhysicalRoll;
+    if (!first?.fallbackRoll) {
       this.setStatus("Backup is available while Foundry is waiting for a physical roll.");
       return;
     }
-    clearTimeout(request.timeout);
+    const context = first.context;
+    const remaining = [first, ...this.rollQueue.splice(0).filter(request => request.context === context)];
+    const unrelated = this.rollQueue.splice(0);
+    this.rollQueue.push(...unrelated);
+    for (const request of remaining) {
+      clearTimeout(request.timeout);
+      request.fulfilled = true;
+    }
     this.activePhysicalRoll = null;
-    request.fulfilled = true;
-    if (request.context) request.context.rolledCount = Number(request.context.rollCount) || 1;
-    this.deleteRollRequestMessage(request);
-    this.setStatus("Using Foundry's random roll as backup.");
-    try {
-      request.resolve(request.fallbackRoll());
-    } catch (error) {
-      request.reject(error);
-      this.setStatus(`Backup roll failed: ${error.message}`);
+    if (context) context.rolledCount = Number(context.rollCount) || remaining.length;
+    this.deleteRollRequestMessage(first);
+    this.setStatus("Using Foundry's digital dice for all remaining dice.");
+    for (const request of remaining) {
+      try { request.resolve(request.fallbackRoll()); }
+      catch (error) { request.reject(error); this.setStatus(`Backup roll failed: ${error.message}`); }
     }
     this.dice?.setLed([255, 70, 70], [255, 70, 70]);
     this.pumpRollQueue();
@@ -586,6 +599,7 @@ class FoundryBluetoothDice {
         for (const term of roll?.terms ?? []) {
           if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
             term.__godiceRollProfile = profile;
+            term.method = "godice";
             term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: 1 };
             term.__godiceRollContext.rollCount = Math.max(Number(term.__godiceRollContext.rollCount) || 1, Number(term.number) || 1);
           }
