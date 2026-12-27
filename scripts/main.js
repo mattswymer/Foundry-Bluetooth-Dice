@@ -216,8 +216,6 @@ class FoundryBluetoothDice {
     };
     this.dice.onFakeStable = (_diceId, value) => {
       this.lastRoll = Number(value);
-      const resultEl = this.panel?.querySelector("[data-godice-result]");
-      if (resultEl) resultEl.textContent = String(this.lastRoll);
       this.setStatus(`Movement detected (${value}); waiting for a confirmed roll.`);
     };
     this.dice.onTiltStable = (_diceId, _xyz, value) => {
