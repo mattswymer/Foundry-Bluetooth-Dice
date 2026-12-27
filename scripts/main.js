@@ -493,7 +493,7 @@ class FoundryBluetoothDice {
     const markRoll = (roll) => {
       if (!game.settings.get(MODULE_ID, "initiativeBypass") || !roll?.terms) return roll;
       for (const term of roll.terms) {
-        if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) term.__godiceInitiativeBypass = true;
+        if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.toLowerCase().includes("d20")) term.__godiceInitiativeBypass = true;
       }
       return roll;
     };
@@ -510,9 +510,10 @@ class FoundryBluetoothDice {
   }
 
   handleFulfillment(term, options = {}) {
+    // "d" is the denomination for every ordinary die (d4, d6, d20, etc.);
+    // only a term actually representing twenty faces may use the physical d20.
     const isD20 = Number(term?.faces) === 20 ||
-      term?.constructor?.name?.toLowerCase().includes("d20") ||
-      term?.denomination === "d";
+      term?.constructor?.name?.toLowerCase().includes("d20");
     const nativeEnabled = Boolean(game.settings.get(MODULE_ID, "nativeD20"));
     if (!isD20 || !nativeEnabled || !this.connected || term.__godiceInitiativeBypass ||
         options.maximize || options.minimize) {
