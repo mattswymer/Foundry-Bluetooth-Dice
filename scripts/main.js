@@ -729,29 +729,34 @@ class FoundryBluetoothDice {
       return;
     }
     const bridge = this;
-    class GoDiceEffectEditor extends Application {
-      static get defaultOptions() {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-          id: "godice-effect-editor",
+    class GoDiceEffectEditor extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+      static DEFAULT_OPTIONS = foundry.utils.mergeObject(super.DEFAULT_OPTIONS, {
+        id: "godice-effect-editor",
+        window: {
           title: "GoDice Roll Effects",
-          template: null,
-          width: 420,
-          height: 620,
+          icon: "fas fa-dice-d20",
           resizable: true,
-          classes: ["godice-effect-editor-window"],
           minimizable: true
-        });
+        },
+        position: { width: 420, height: 620 },
+        classes: ["godice-effect-editor-window"]
+      });
+
+      static PARTS = {
+        main: { template: "modules/foundry-bluetooth-dice/templates/godice-effect-editor.hbs" }
+      };
+
+      async _prepareContext(options) {
+        return { content: bridge.buildEffectEditorContent() };
       }
-      async _renderInner() {
-        return $(bridge.buildEffectEditorContent());
-      }
-      activateListeners(html) {
-        super.activateListeners(html);
-        bridge.activateEffectEditorListeners(html[0] ?? html);
+
+      _onRender(context, options) {
+        super._onRender(context, options);
+        bridge.activateEffectEditorListeners(this.element);
       }
     }
     this.effectEditor = new GoDiceEffectEditor();
-    this.effectEditor.render(true);
+    this.effectEditor.render({ force: true });
   }
 
   buildEffectEditorContent() {
