@@ -103,6 +103,7 @@ class FoundryBluetoothDice {
     this.originalD20Die = null;
     this.ledAnimationTimer = null;
     this.confirmationPumpTimer = null;
+    this.confirmationActive = false;
   }
 
   get connected() {
@@ -177,10 +178,14 @@ class FoundryBluetoothDice {
       this.deleteRollRequestMessage(request);
       // Confirm every accepted die. Nat1/nat20 effects may supersede this once
       // Foundry has evaluated and identified the kept physical die.
+      this.confirmationActive = true;
       this.applyRollEffect("confirmedRoll", { resultEffect: true });
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
       clearTimeout(this.confirmationPumpTimer);
-      this.confirmationPumpTimer = setTimeout(() => this.pumpRollQueue(), 650);
+      this.confirmationPumpTimer = setTimeout(() => {
+        this.confirmationActive = false;
+        this.pumpRollQueue();
+      }, 650);
     }
   }
 
@@ -381,7 +386,7 @@ class FoundryBluetoothDice {
   }
 
   pumpRollQueue() {
-    if (this.activePhysicalRoll || !this.rollQueue.length) {
+    if (this.confirmationActive || this.activePhysicalRoll || !this.rollQueue.length) {
       this.updatePanel();
       return;
     }
@@ -775,11 +780,11 @@ class FoundryBluetoothDice {
     };
     editor.innerHTML = `
       <div class="godice-editor-head"><strong>Roll Effect Settings</strong></div>
-      <label>Roll type<select data-profile>${Object.entries(profileNames).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+      <label>Effect<select data-profile>${Object.entries(profileNames).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
       <label>Color Animation<select data-animation><option value="none">None</option><option value="blink">Blink</option><option value="fade">Fade</option><option value="pulse">Pulse</option><option value="rainbow">Rainbow / Cycle</option></select></label>
       <label>Transition duration <input type="range" min="100" max="5000" step="100" data-duration><span data-duration-label></span></label>
       <div data-color-list></div>
-      <div class="godice-actions"><button type="button" data-color-add>Add Color</button><button type="button" data-editor-save>Save</button><button type="button" data-editor-close>Close</button></div>
+      <div class="godice-actions"><button type="button" data-color-add>Add Color</button><button type="button" data-editor-save>Save</button></div>
       <small>Choose from the eight GoDice LED colors. Up to seven colors per profile.</small>
     `;
     return editor.outerHTML;
@@ -828,7 +833,7 @@ class FoundryBluetoothDice {
       await game.settings.set(MODULE_ID,"rollProfiles",JSON.stringify(profiles));
       ui.notifications.info(`Saved ${profileNames[profileSelect.value]} GoDice effect.`);
     });
-    editor.querySelector("[data-editor-close]")?.addEventListener("click",()=>this.effectEditor?.close());
+
     loadProfile();
   }
 
