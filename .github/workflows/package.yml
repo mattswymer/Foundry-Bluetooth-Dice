@@ -1,6 +1,17 @@
 name: Package Foundry Module
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'module.json'
+      - 'godice.js'
+      - 'scripts/**'
+      - 'styles/**'
+      - 'templates/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/package.yml'
   push:
     branches: [main]
     paths:
