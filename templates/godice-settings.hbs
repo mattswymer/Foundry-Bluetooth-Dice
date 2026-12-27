@@ -10,5 +10,8 @@
     <input id="godice-initiative-bypass" type="checkbox" title="Foundry uses digital dice for initiative instead of requesting the GoDice." {{#if initiativeBypass}}checked{{/if}}>
     <p class="hint">When checked, Foundry rolls initiative for you using digital dice.</p>
   </div>
-  <div class="godice-settings-actions"><button type="button" data-godice-configure>Configure GoDice</button></div>
+  <section class="godice-effect-settings-section">
+    <h3>Dice Effect Settings</h3>
+    <div data-godice-effect-settings></div>
+  </section>
 </section>
