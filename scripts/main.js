@@ -282,9 +282,7 @@ class FoundryBluetoothDice {
       });
       roll._total = value;
       roll._evaluated = true;
-      const content = await roll.render();
-      await ChatMessage.create({
-        roll, content, type: "roll",
+      await roll.toMessage({
         speaker: ChatMessage.getSpeaker({ user: game.user }),
         flavor: "GoDice d20"
       });
