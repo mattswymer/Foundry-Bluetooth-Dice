@@ -646,13 +646,18 @@ class FoundryBluetoothDice {
       const abilityId = String(config?.ability ?? config?.abilityId ?? "").toLowerCase();
       return CONFIG.DND5E?.abilities?.[abilityId]?.label ?? config?.abilityName ?? (abilityId ? abilityId.toUpperCase() : "Ability");
     };
-    const markConfig = (profile, config) => {
+    const markConfig = (profile, config, actorArg = null, subjectArg = null) => {
       if (!config || typeof config !== "object") return;
       config.__godiceRollProfile = profile;
-      const actorName = actorNameFor(profile, config);
-      const itemName = itemNameFor(config);
-      const detail = profile === "perception" ? `${skillNameFor(config)} check` :
-        profile === "skillCheck" ? `${skillNameFor(config)} check` :
+      // dnd5e process configs can have actor/subject in different positions
+      // depending on whether this is an actor roll or an activity roll.
+      const subject = config.subject ?? subjectArg ?? null;
+      const actor = config.actor ?? actorArg ?? subject?.actor ?? (profile !== "attack" ? subject : null);
+      const actorName = actor?.name ?? actorNameFor(profile, config);
+      const itemName = subject?.name ?? itemNameFor(config);
+      const skillId = String(config.skillId ?? config.skill ?? config.ability ?? "").toLowerCase();
+      const abilityId = String(config.ability ?? config.abilityId ?? "").toLowerCase();
+      const detail = profile === "perception" || profile === "skillCheck" ? `${skillNameFor(config)} check` :
         profile === "savingThrow" ? `${abilityNameFor(config)} saving throw` :
         profile === "abilityCheck" ? `${abilityNameFor(config)} ability check` :
         profile === "deathSave" ? "death save" : profile === "attack" ? "attack roll" : profile;
@@ -661,23 +666,35 @@ class FoundryBluetoothDice {
         : `${actorName} ${detail}`;
       config.__godiceRollContext = {
         label,
-        rollCount: Number(config.roll?.number ?? config.number ?? (config.advantage ? 2 : 1)) || 1
+        rollCount: Number(config.roll?.number ?? config.number ?? (config.advantageMode ? 2 : config.advantage ? 2 : 1)) || 1
       };
     };
 
-    Hooks.on("dnd5e.preRollAttack", config => markConfig("attack", config));
-    Hooks.on("dnd5e.preRollAbilityCheck", config => {
-      // Skill checks (notably Perception) can emit this later in the hook chain.
-      // Preserve the earlier, more specific category and user-facing label.
+    Hooks.on("dnd5e.preRollAttack", (config, dialog) => markConfig("attack", config, dialog?.actor));
+    Hooks.on("dnd5e.preRollAbilityCheck", (config, dialog) => {
       if (config?.__godiceRollProfile === "perception" || config?.__godiceRollProfile === "skillCheck") return;
-      markConfig("abilityCheck", config);
+      markConfig("abilityCheck", config, dialog?.actor);
     });
-    Hooks.on("dnd5e.preRollSavingThrow", config => markConfig("savingThrow", config));
-    Hooks.on("dnd5e.preRollSkill", config => {
-      const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
-      markConfig(skillId === "prc" || skillId.includes("perception") ? "perception" : "skillCheck", config);
+    Hooks.on("dnd5e.preRollSavingThrow", (config, dialog) => markConfig("savingThrow", config, dialog?.actor));
+    Hooks.on("dnd5e.preRollSkill", (config, dialog) => {
+      const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? dialog?.skillId ?? "").toLowerCase();
+      markConfig(skillId === "prc" || skillId.includes("perception") ? "perception" : "skillCheck", config, dialog?.actor);
     });
-    Hooks.on("dnd5e.preRollDeathSave", config => markConfig("deathSave", config));
+    Hooks.on("dnd5e.preRollDeathSave", (config, dialog) => markConfig("deathSave", config, dialog?.actor));
+    Hooks.on("dnd5e.preRoll", (config, dialog, message) => {
+      // General pre-roll hook captures process metadata when a specialized hook
+      // did not populate it or specialized hook shape varies by dnd5e roll type.
+      if (config?.__godiceRollContext) return;
+      const subject = config?.subject ?? message?.subject ?? null;
+      const actor = config?.actor ?? dialog?.actor ?? subject?.actor ?? subject;
+      const label = subject?.name && subject !== actor
+        ? `${actor?.name ?? "Character"} ${subject.name} attack roll`
+        : `${actor?.name ?? "Character"} ${config?.label ?? "d20 roll"}`;
+      config.__godiceRollContext = {
+        label,
+        rollCount: Number(config?.roll?.number ?? config?.number ?? (Number(config?.advantageMode) ? 2 : 1)) || 1
+      };
+    });
     Hooks.on("dnd5e.preRollInitiative", (_actor, roll) => {
       if (roll?.terms) for (const term of roll.terms) term.__godiceInitiativeBypass = game.settings.get(MODULE_ID, "initiativeBypass");
     });
