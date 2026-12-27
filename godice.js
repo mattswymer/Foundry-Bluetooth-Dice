@@ -221,6 +221,10 @@ class GoDice {
 		24: 12,
 	}
 	
+	messageQueue = Promise.resolve();
+	bluetoothWritePending = false;
+	bluetoothWritePendingCount = 0;
+	disconnectHandler;
 	bluetoothDevice;
 	GoDiceService;
 	CubeCharacteristics;
@@ -274,9 +278,10 @@ class GoDice {
 				this.GlobalDeviceId = device.id.toString();				
 				this.bluetoothDevice = device;
 				var _self = this
-				this.bluetoothDevice.addEventListener('gattserverdisconnected', function() {
+				this.disconnectHandler = function() {
 					_self.onDiceDisconnected(_self.GlobalDeviceId, _self)
-				})
+				};
+				this.bluetoothDevice.addEventListener('gattserverdisconnected', this.disconnectHandler)
 				await this.connectDeviceAndCacheCharacteristics();				
 			});
 	}
@@ -319,7 +324,7 @@ class GoDice {
 
 		const messageArray = [this.messageIdentifiers.SET_LED, ...adjustedLed1, ...adjustedLed2];
 		console.debug("messageArray", messageArray);
-		this.sendMessage(messageArray);
+		return this.sendMessage(messageArray);
 	}
 	
 	/**
@@ -334,8 +339,9 @@ class GoDice {
 		if (RGB.length === 3) {
 			let rgbColor = RGB.map((i) => Math.max(Math.min(i, 255), 0));
 			const messageArray = [this.messageIdentifiers.SET_LED_TOGGLE, pulseCount, onTime, offTime, ...rgbColor, 1, 0]
-			this.sendMessage(messageArray);
+			return this.sendMessage(messageArray);
 		}
+		return Promise.resolve();
 	}
 
 	/******* Internal Helper Functions *******/
@@ -345,7 +351,7 @@ class GoDice {
 		if (!this.GoDiceService) {
 			return Promise.reject(new Error('No Cube characteristic selected yet.'));
 		}
-		return this.GoDiceService.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
+		const write = () => this.GoDiceService.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
 			.then(controlPoint => {
 				console.debug("messageArray", messageArray);
 				const byteMessage = new Uint8Array(messageArray);
@@ -353,6 +359,14 @@ class GoDice {
 					console.debug("after write response", response);
 				});
 			});
+		this.bluetoothWritePendingCount += 1;
+		this.bluetoothWritePending = true;
+		const next = this.messageQueue.catch(() => {}).then(write);
+		this.messageQueue = next.finally(() => {
+			this.bluetoothWritePendingCount = Math.max(0, this.bluetoothWritePendingCount - 1);
+			this.bluetoothWritePending = this.bluetoothWritePendingCount > 0;
+		});
+		return this.messageQueue;
 	}
 	
 	/**
@@ -449,12 +463,12 @@ class GoDice {
 	
 	getD20Value (data, startByte) {
 		const xyzArray = this.getXyzFromBytes(data, startByte)
-		return this.getClosestVector(this.d20Vectors, xyzArray)
+		return this.getClosestVector(GoDice.d20Vectors, xyzArray)
 	}
 	
 	getD24Value (data, startByte) {
 		const xyzArray = this.getXyzFromBytes(data, startByte)
-		return this.getClosestVector(this.d24Vectors, xyzArray)
+		return this.getClosestVector(GoDice.d24Vectors, xyzArray)
 	}
 	
 	// Get a message fromn the die and fire the matching event
@@ -536,26 +550,28 @@ class GoDice {
 				return characteristic.getDescriptors();
 			})
 			.then(descriptors => {
-				this.onStartNotificationsButtonClick();
+				return this.onStartNotificationsButtonClick();
 			})
 	}
 
 
 	onStartNotificationsButtonClick() {
 		console.debug('Starting Notifications...');
-		this.CubeCharacteristics.startNotifications()
+		return this.CubeCharacteristics.startNotifications()
 			.then(_ => {
 				console.debug('onDiceConnected');
 				this.onDiceConnected(this.GlobalDeviceId, this);
 			})
 			.catch(error => {
-				console.error('Argh! ' + error);
+				console.error('Notification startup failed: ' + error);
+				throw error;
 			});
 	}
 
 	onDisconnectButtonClick() {
 		if (this.CubeCharacteristics) {
-			this.CubeCharacteristics.removeEventListener('characteristicvaluechanged', this.handleNotificationChanged.bind(this));
+			this.CubeCharacteristics.removeEventListener('characteristicvaluechanged', this.handleNotificationChanged);
+			this.CubeCharacteristics.stopNotifications?.().catch(() => {});
 			this.CubeCharacteristics = null;
 		}
 		if (this.bluetoothDevice === null)
@@ -563,7 +579,10 @@ class GoDice {
 
 		if (this.bluetoothDevice.gatt.connected)
 			this.bluetoothDevice.gatt.disconnect();
-		else {
+		if (this.disconnectHandler) {
+			this.bluetoothDevice.removeEventListener('gattserverdisconnected', this.disconnectHandler);
+			this.disconnectHandler = null;
+		} else {
 			console.debug('> Bluetooth Device is already disconnected');
 		}
 
