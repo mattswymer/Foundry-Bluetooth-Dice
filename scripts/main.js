@@ -165,6 +165,9 @@ class FoundryBluetoothDice {
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
       request.fulfilled = true;
+      if (request.context && Number(request.context.rollCount) > 1) {
+        request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
+      }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
       this.setLedForResult(this.lastRoll);
@@ -287,24 +290,40 @@ class FoundryBluetoothDice {
       });
     }
   }
+  buildRollRequestContent(context = {}) {
+    const label = context.label || "d20 roll";
+    const expected = Number(context.rollCount) || 1;
+    const completed = Number(context.rolledCount) || 0;
+    const progress = expected > 1 ? ` (${completed}/${expected} rolled)` : "";
+    return `
+      <div class="godice-roll-request">
+        <p><strong>Awaiting ${foundry.utils.escapeHTML(label)}${progress}…</strong></p>
+        <button type="button" class="godice-foundry-fallback" data-godice-fallback-roll>Foundry roll</button>
+      </div>`;
+  }
+
   async notifyPrivateRollRequest(request) {
     if (!game.user?.id || typeof ChatMessage?.create !== "function") return;
     const context = request.context ?? {};
-    const label = context.label || "d20 roll";
-    const count = Number(context.rollCount) > 1 ? ` (0/${context.rollCount} rolled)` : "";
-    const content = `
-      <div class="godice-roll-request">
-        <p><strong>Awaiting ${foundry.utils.escapeHTML(label)}${count}…</strong></p>
-        <button type="button" class="godice-foundry-fallback" data-godice-fallback-roll>Foundry roll</button>
-      </div>`;
+    const content = this.buildRollRequestContent(context);
     try {
+      if (context.chatMessageId) {
+        const existing = game.messages?.get(context.chatMessageId);
+        if (existing) {
+          await existing.update({ content });
+          request.chatMessageId = context.chatMessageId;
+          return;
+        }
+        context.chatMessageId = null;
+      }
       const message = await ChatMessage.create({
         content,
         whisper: [game.user.id],
         speaker: ChatMessage.getSpeaker({ user: game.user }),
         flags: { [MODULE_ID]: { physicalRollRequest: true } }
       });
-      request.chatMessageId = message?.id;
+      context.chatMessageId = message?.id ?? null;
+      request.chatMessageId = context.chatMessageId;
       if (request.fulfilled) this.deleteRollRequestMessage(request);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Could not create private roll-request message:`, error);
@@ -312,9 +331,21 @@ class FoundryBluetoothDice {
   }
 
   async deleteRollRequestMessage(request) {
-    const id = request?.chatMessageId;
+    const context = request?.context ?? {};
+    const expected = Number(context.rollCount) || 1;
+    const completed = Number(context.rolledCount) || 0;
+    const id = request?.chatMessageId ?? context.chatMessageId;
     if (!id) return;
+    if (completed < expected) {
+      const message = game.messages?.get(id);
+      if (message) {
+        try { await message.update({ content: this.buildRollRequestContent(context) }); }
+        catch (error) { console.warn(`[${MODULE_ID}] Could not update roll request progress:`, error); }
+      }
+      return;
+    }
     request.chatMessageId = null;
+    context.chatMessageId = null;
     try { await ChatMessage.deleteDocuments([id]); }
     catch (error) { console.warn(`[${MODULE_ID}] Could not remove completed roll request:`, error); }
   }
@@ -371,7 +402,6 @@ class FoundryBluetoothDice {
     for (const request of this.rollQueue.splice(0)) {
       try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
     }
-    if (this.activePhysicalRoll) { this.activePhysicalRoll.fulfilled = true; this.deleteRollRequestMessage(this.activePhysicalRoll); }
     this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
     this.updatePanel();
   }
