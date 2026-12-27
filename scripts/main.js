@@ -155,8 +155,13 @@ class FoundryBluetoothDice {
     if (resultEl) resultEl.textContent = String(this.lastRoll);
     console.info(`[${MODULE_ID}] Physical GoDice roll (${source}): ${this.lastRoll}`);
 
-    if (!this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
+    // A settled/movement callback alone is not a roll. Only accept free rolls
+    // after the hardware emitted onRollStart; pending Foundry requests are explicit.
+    if (!this.activePhysicalRoll && !this.physicalRollStarted) return;
+    if (!this.activePhysicalRoll && this.physicalRollStarted && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
+      this.physicalRollStarted = false;
       this.createUnrequestedRollChat(this.lastRoll);
+      this.setLedForResult(this.lastRoll);
     }
 
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
@@ -189,7 +194,7 @@ class FoundryBluetoothDice {
 
     this.dice.onDiceConnected = (diceId) => {
       this.setStatus("Connected — GoDice d20 ready.");
-      this.dice.setLed([0, 180, 255], [0, 180, 255]);
+      this.applyRollEffect("requestedRoll");
       console.info(`[${MODULE_ID}] Connected GoDice device:`, diceId);
     };
     this.dice.onDiceDisconnected = () => {
@@ -197,15 +202,14 @@ class FoundryBluetoothDice {
       this.resolvePendingWithFallback("GoDice disconnected before the physical roll was received.");
     };
     this.dice.onRollStart = () => {
+      this.physicalRollStarted = true;
       this.stopLedAnimation();
       this.setStatus(this.activePhysicalRoll ? "Rolling — waiting for the die to settle…" : "Rolling…");
-      this.dice.pulseLed(3, 18, 12, [255, 150, 0]);
+      if (this.activePhysicalRoll) this.setLedForRollMode(this.activePhysicalRoll.context?.dieTerm);
     };
     this.dice.onStable = (_diceId, value) => {
       this.setResult(value);
-      if (this.activePhysicalRoll) this.setStatus(`Physical d20 result received: ${value}`);
-      else this.setStatus(`Roll captured: ${value}`);
-      this.dice.setLed([0, 180, 80], [0, 180, 80]);
+      this.setStatus(`Roll captured: ${value}`);
       this.pumpRollQueue();
     };
     this.dice.onFakeStable = (_diceId, value) => {
@@ -265,19 +269,20 @@ class FoundryBluetoothDice {
 
   async createUnrequestedRollChat(value) {
     try {
+      // Build a deterministic native d20 roll; never evaluate a random face first.
       const roll = new Roll("1d20");
-      await roll.evaluate();
-      const die = roll.terms.find(term => term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20"));
-      if (die?.results?.length) {
-        die.results[0].result = value;
-        die.results[0].active = true;
-        die.results[0].discarded = false;
-      }
+      roll.terms = roll.terms.map(term => {
+        if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
+          term.results = [{ result: value, active: true, discarded: false }];
+          term._evaluated = true;
+        }
+        return term;
+      });
       roll._total = value;
       roll._evaluated = true;
       const content = await roll.render();
       await ChatMessage.create({
-        roll, content, type: CONST.CHAT_MESSAGE_TYPES.ROLL,
+        roll, content,
         speaker: ChatMessage.getSpeaker({ user: game.user }),
         flavor: "GoDice d20"
       });
@@ -386,7 +391,7 @@ class FoundryBluetoothDice {
     this.activePhysicalRoll = request;
     this.setStatus("Foundry is waiting: roll your physical d20.");
     this.notifyPrivateRollRequest(request);
-    this.dice.setLed([255, 150, 0], [255, 150, 0]);
+    this.setLedForRollMode(request.context?.dieTerm);
     this.updatePanel();
   }
 
@@ -468,7 +473,9 @@ class FoundryBluetoothDice {
         const context = {
           ...baseContext,
           label: isAdv ? `${baseLabel} with Advantage` : isDis ? `${baseLabel} with Disadvantage` : baseLabel,
-          rollCount: Math.max(1, Number(term.number) || 1)
+          rollCount: Math.max(1, Number(term.number) || 1),
+          dieTerm: term,
+          mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
         };
         return bridge.requestPhysicalD20(() => term.randomFace(), context);
       }
@@ -501,7 +508,7 @@ class FoundryBluetoothDice {
       try { request.resolve(request.fallbackRoll()); }
       catch (error) { request.reject(error); this.setStatus(`Backup roll failed: ${error.message}`); }
     }
-    this.dice?.setLed([255, 70, 70], [255, 70, 70]);
+    this.setLedForResult(this.lastRoll);
     this.pumpRollQueue();
   }
 
