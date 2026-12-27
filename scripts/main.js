@@ -37,53 +37,44 @@ function registerSettings() {
   }
 }
 
-class GoDiceSettingsApplication extends Application {
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "foundry-bluetooth-d20-settings",
+class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+  static DEFAULT_OPTIONS = foundry.utils.mergeObject(super.DEFAULT_OPTIONS, {
+    id: "foundry-bluetooth-d20-settings",
+    window: {
       title: "Foundry Bluetooth D20",
-      template: null,
-      width: 380,
-      height: "auto",
+      icon: "fas fa-dice-d20",
       resizable: true,
-      minimizable: true,
-      classes: ["godice-settings-window"]
-    });
+      minimizable: true
+    },
+    position: { width: 380, height: "auto" },
+    classes: ["godice-settings-window"]
+  });
+
+  static PARTS = {
+    main: { template: "modules/foundry-bluetooth-dice/templates/godice-settings.hbs" }
+  };
+
+  async _prepareContext(options) {
+    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
+    return {
+      connected: Boolean(bridge?.connected),
+      status: bridge?.status ?? "Disconnected",
+      initiativeBypass: Boolean(game.settings.get(MODULE_ID, "initiativeBypass"))
+    };
   }
 
-  async _renderInner() {
+  _onRender(context, options) {
+    super._onRender(context, options);
+    const root = this.element;
     const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
-    const connected = Boolean(bridge?.connected);
-    const status = bridge?.status ?? "Disconnected";
-    const content = document.createElement("div");
-    content.className = "godice-settings-content";
-    content.innerHTML = `
-      <div class="godice-settings-actions">
-        <button type="button" data-godice-connect ${connected ? "disabled" : ""}>Connect</button>
-        <button type="button" data-godice-disconnect ${connected ? "" : "disabled"}>Disconnect</button>
-      </div>
-      <div class="godice-connection-status"><strong>Status:</strong> <span data-godice-status>${status}</span></div>
-      <div class="form-group">
-        <label for="godice-initiative-bypass">Initiative bypass</label>
-        <input id="godice-initiative-bypass" type="checkbox" ${game.settings.get(MODULE_ID, "initiativeBypass") ? "checked" : ""}>
-        <p class="hint">When checked, Foundry rolls initiative for you using digital dice.</p>
-      </div>
-      <div class="godice-settings-actions"><button type="button" data-godice-configure>Configure GoDice</button></div>
-    `;
-    return $(content);
-  }
 
-  activateListeners(html) {
-    super.activateListeners(html);
-    const root = html[0] ?? html;
-    const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
     root.querySelector("[data-godice-connect]")?.addEventListener("click", async () => {
       await bridge?.connect();
-      this.render(false);
+      await this.render();
     });
-    root.querySelector("[data-godice-disconnect]")?.addEventListener("click", () => {
+    root.querySelector("[data-godice-disconnect]")?.addEventListener("click", async () => {
       bridge?.disconnect();
-      this.render(false);
+      await this.render();
     });
     root.querySelector("#godice-initiative-bypass")?.addEventListener("change", async event => {
       const enabled = event.currentTarget.checked;
