@@ -394,12 +394,10 @@ class FoundryBluetoothDice {
   resolvePendingWithFallback(reason) {
     const pending = [];
     if (this.activePhysicalRoll) {
-      const request = this.activePhysicalRoll;
-      clearTimeout(request.timeout);
+      clearTimeout(this.activePhysicalRoll.timeout);
+      this.activePhysicalRoll.fulfilled = true;
+      pending.push(this.activePhysicalRoll);
       this.activePhysicalRoll = null;
-      request.fulfilled = true;
-      pending.push(request);
-      try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
     }
     pending.push(...this.rollQueue.splice(0));
     const requestContexts = new Set(pending.map(request => request.context).filter(Boolean));
@@ -409,9 +407,8 @@ class FoundryBluetoothDice {
       if (associated) this.deleteRollRequestMessage(associated);
     }
     for (const request of pending) {
-      if (request !== this.activePhysicalRoll) {
-        try { request.resolve(request.fallbackRoll()); } catch (error) { request.reject(error); }
-      }
+      try { request.resolve(request.fallbackRoll()); }
+      catch (error) { request.reject(error); }
     }
     this.setStatus(`${reason} Using Foundry digital dice for pending rolls.`);
     this.updatePanel();
