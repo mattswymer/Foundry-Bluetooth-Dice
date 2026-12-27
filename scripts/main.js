@@ -569,7 +569,8 @@ class FoundryBluetoothDice {
         for (const term of roll?.terms ?? []) {
           if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
             term.__godiceRollProfile = profile;
-            term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: Number(term.number) || 1 };
+            term.__godiceRollContext = config?.__godiceRollContext ?? { label: this.profileLabel(profile), rollCount: 1 };
+            term.__godiceRollContext.rollCount = Math.max(Number(term.__godiceRollContext.rollCount) || 1, Number(term.number) || 1);
           }
         }
       }
