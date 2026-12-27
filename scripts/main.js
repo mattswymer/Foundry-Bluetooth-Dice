@@ -102,7 +102,7 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
     root.querySelector("#godice-initiative-bypass")?.addEventListener("change", async event => {
       const enabled = event.currentTarget.checked;
       await game.settings.set(MODULE_ID, "initiativeBypass", enabled);
-      if (bridge) bridge.bypassInitiative = enabled;
+      // Initiative bypass is read from the setting at roll time.
     });
     const effectSettings = root.querySelector("[data-godice-effect-settings]");
     if (effectSettings && bridge) {
@@ -121,8 +121,7 @@ class FoundryBluetoothDice {
     this.status = "Disconnected";
     this.batteryLevel = null;
     this.lastRoll = null;
-    this.nativeD20Enabled = game.settings.get(MODULE_ID, "nativeD20");
-    this.bypassInitiative = game.settings.get(MODULE_ID, "initiativeBypass");
+
     this.rollQueue = [];
     this.activePhysicalRoll = null;
     this.ledAnimationTimer = null;
@@ -907,11 +906,11 @@ Hooks.once("ready", async () => {
     disconnect: () => bridge.disconnect(),
     getLastRoll: () => bridge.lastRoll,
     getPendingRollCount: () => bridge.rollQueue.length + (bridge.activePhysicalRoll ? 1 : 0),
-    setInitiativeBypass: (enabled) => { bridge.bypassInitiative = Boolean(enabled); game.settings.set(MODULE_ID, "initiativeBypass", bridge.bypassInitiative); bridge.updatePanel(); },
-    setNativeD20Enabled: (enabled) => {
-      bridge.nativeD20Enabled = Boolean(enabled);
-      game.settings.set(MODULE_ID, "nativeD20", bridge.nativeD20Enabled);
-      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = bridge.nativeD20Enabled ? FULFILLMENT_METHOD : CORE_DEFAULT_FULFILLMENT_METHOD;
+    setInitiativeBypass: async (enabled) => { await game.settings.set(MODULE_ID, "initiativeBypass", Boolean(enabled)); bridge.updatePanel(); },
+    setNativeD20Enabled: async (enabled) => {
+      const isEnabled = Boolean(enabled);
+      await game.settings.set(MODULE_ID, "nativeD20", isEnabled);
+      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = isEnabled ? FULFILLMENT_METHOD : CORE_DEFAULT_FULFILLMENT_METHOD;
       bridge.updatePanel();
     }
   };
