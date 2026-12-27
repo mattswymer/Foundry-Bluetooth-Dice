@@ -88,9 +88,12 @@ class GoDiceSettingsApplication extends foundry.applications.api.HandlebarsAppli
     const root = this.element;
     const bridge = game.modules.get(MODULE_ID)?.api?.bridge;
 
-    root.querySelector("[data-godice-connect]")?.addEventListener("click", async () => {
-      await bridge?.connect();
-      await this.render();
+    root.querySelector("[data-godice-connect]")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      if (button.disabled || bridge?.connecting) return;
+      button.disabled = true;
+      try { await bridge?.connect(); }
+      finally { button.disabled = false; await this.render(); }
     });
     root.querySelector("[data-godice-disconnect]")?.addEventListener("click", async () => {
       bridge?.disconnect();
@@ -114,6 +117,7 @@ class FoundryBluetoothDice {
     this.dice = null;
     this.apiLoaded = false;
     this.apiLoadPromise = null;
+    this.connecting = false;
     this.status = "Disconnected";
     this.batteryLevel = null;
     this.requestContext = null;
@@ -218,6 +222,7 @@ class FoundryBluetoothDice {
   }
 
   async connect() {
+    if (this.connecting) return;
     if (!this.apiLoaded) {
       this.setStatus("API is still loading. Try again in a moment.");
       return;
@@ -227,6 +232,7 @@ class FoundryBluetoothDice {
       return;
     }
 
+    this.connecting = true;
     this.dice = new window.GoDice();
     this.dice.setDieType(window.GoDice.diceTypes.D20);
 
@@ -276,12 +282,16 @@ class FoundryBluetoothDice {
       await this.dice.requestDevice();
     } catch (error) {
       console.error(`[${MODULE_ID}] Bluetooth connection failed:`, error);
-      this.setStatus(error?.message || "Bluetooth connection failed or was cancelled.");
+      const message = error?.message || "Bluetooth connection failed or was cancelled.";
+      this.setStatus(message);
+      ui.notifications.error(`GoDice connection failed: ${message}`);
       this.dice = null;
+    } finally {
+      this.connecting = false;
     }
   }
 
-  disconnect() {
+  async disconnect() {
     this.stopLedAnimation();
     if (!this.dice) {
       this.setStatus("No die is connected.");
@@ -289,10 +299,12 @@ class FoundryBluetoothDice {
     }
     this.resolvePendingWithFallback("GoDice manually disconnected.");
     try {
-      this.dice.setLed(null, null);
+      // Await the final LEDs-off Bluetooth write before tearing down GATT.
+      await this.dice.setLed(null, null);
       this.dice.onDisconnectButtonClick();
     } catch (error) {
       console.warn(`[${MODULE_ID}] Disconnect issue:`, error);
+      ui.notifications.warn(`GoDice disconnect issue: ${error?.message ?? error}`);
     }
     this.dice = null;
     this.setStatus("Disconnected.");
@@ -416,7 +428,14 @@ class FoundryBluetoothDice {
       return;
     }
     if (!this.connected) {
-      this.rejectPendingRolls(new Error("GoDice is not connected."));
+      // A Bluetooth disconnect can race queue insertion. Resolve digitally.
+      const pending = this.rollQueue.splice(0);
+      for (const request of pending) {
+        request.fulfilled = true;
+        try { request.resolve(request.fallbackRoll()); }
+        catch (error) { request.reject(error); }
+      }
+      this.updatePanel();
       return;
     }
 
@@ -518,11 +537,11 @@ class FoundryBluetoothDice {
     };
     let context = term.__godiceFulfillmentContext;
     if (!context) {
-      const label = String(baseContext.label ?? "d20 roll");
+      const label = String(baseContext.label ?? "d20 roll").trim();
       context = term.__godiceFulfillmentContext = {
         ...baseContext,
-        label: isAdv ? label.trimEnd() + " with advantage" :
-          isDis ? label.trimEnd() + " with disadvantage" : label,
+        label: isAdv ? (label.toLowerCase().includes("advantage") ? label : label + " with advantage") :
+          isDis ? (label.toLowerCase().includes("disadvantage") ? label : label + " with disadvantage") : label,
         rollCount: Math.max(1, Number(term.number) || Number(baseContext.rollCount) || 1),
         rolledCount: Number(baseContext.rolledCount) || 0,
         chatMessageId: baseContext.chatMessageId ?? null,
@@ -560,7 +579,7 @@ class FoundryBluetoothDice {
       try { request.resolve(request.fallbackRoll()); }
       catch (error) { request.reject(error); this.setStatus(`Backup roll failed: ${error.message}`); }
     }
-    this.setLedForResult(this.lastRoll);
+    // Foundry fallback is digital; do not replay the previous physical result effect.
     this.pumpRollQueue();
   }
 
@@ -903,11 +922,14 @@ Hooks.once("ready", async () => {
 
   Hooks.on("renderChatMessageHTML", (message, html) => bridge.handleRollRequestChatMessage(message, html));
   Hooks.on("createChatMessage", message => {
-    if (message?.author?.id !== game.user.id) return;
+    // Foundry v14 may expose author as either the User document or its id.
+    const authorId = message?.author?.id ?? message?.user;
+    if (authorId !== game.user.id) return;
     const rolls = Array.isArray(message.rolls) ? message.rolls : [];
     for (const roll of rolls) {
       for (const term of roll?.terms ?? []) {
-        if (!term?.__godiceUsedPhysical && !term?.options?.__godiceUsedPhysical) continue;
+        if (!term?.__godiceUsedPhysical && !term?.options?.__godiceUsedPhysical &&
+            !roll?.options?.__godiceUsedPhysical) continue;
         const kept = (term.results ?? []).filter(result => result.active && !result.discarded);
         for (const result of kept) {
           const face = Number(result.result);
