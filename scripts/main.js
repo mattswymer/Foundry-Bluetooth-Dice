@@ -165,7 +165,7 @@ class FoundryBluetoothDice {
       this.activePhysicalRoll = null;
       clearTimeout(request.timeout);
       request.fulfilled = true;
-      if (request.context && Number(request.context.rollCount) > 1) {
+      if (request.context) {
         request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
       }
       request.resolve(this.lastRoll);
@@ -373,7 +373,7 @@ class FoundryBluetoothDice {
       if (this.activePhysicalRoll !== request) return;
       this.activePhysicalRoll = null;
       request.fulfilled = true;
-      if (request.context && Number(request.context.rollCount) > 1) request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
+      if (request.context) request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
       this.deleteRollRequestMessage(request);
       try {
         request.resolve(request.fallbackRoll());
