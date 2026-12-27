@@ -918,7 +918,7 @@ Hooks.once("ready", async () => {
   Hooks.on("renderChatMessageHTML", (message, html) => bridge.handleRollRequestChatMessage(message, html));
   Hooks.on("createChatMessage", message => {
     // Foundry v14 may expose author as either the User document or its id.
-    const authorId = message?.author?.id ?? message?.user;
+    const authorId = message?.author?.id ?? message?.user?.id ?? message?.user;
     if (authorId !== game.user.id) return;
     const rolls = Array.isArray(message.rolls) ? message.rolls : [];
     for (const roll of rolls) {
