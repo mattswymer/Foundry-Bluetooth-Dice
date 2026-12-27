@@ -274,6 +274,7 @@ class FoundryBluetoothDice {
       roll.terms = roll.terms.map(term => {
         if (term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.includes("D20")) {
           term.results = [{ result: value, active: true, discarded: false }];
+          term._total = value;
           term._evaluated = true;
         }
         return term;
@@ -282,7 +283,7 @@ class FoundryBluetoothDice {
       roll._evaluated = true;
       const content = await roll.render();
       await ChatMessage.create({
-        roll, content,
+        roll, content, type: "roll",
         speaker: ChatMessage.getSpeaker({ user: game.user }),
         flavor: "GoDice d20"
       });
