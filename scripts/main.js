@@ -1011,7 +1011,7 @@ Hooks.once("ready", async () => {
 
   if (game.system.id === "dnd5e") {
     bridge.installInitiativeBypass();
-    bridge.installNativeD20Integration();
+    // The fulfillment handler is registered during init; there is no bridge method by this name.
     bridge.installDnd5eRollContextHooks();
   }
 });
