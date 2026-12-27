@@ -139,10 +139,13 @@ class FoundryBluetoothDice {
 
   setStatus(message) {
     this.status = message;
+    const statusText = this.connected ? "Connected" : "Disconnected";
     const statusEl = this.panel?.querySelector("[data-godice-status]");
-    if (statusEl) statusEl.textContent = message;
+    if (statusEl) statusEl.textContent = statusText;
     const settingsStatus = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-status]");
-    if (settingsStatus) settingsStatus.textContent = message;
+    if (settingsStatus) settingsStatus.textContent = statusText;
+    const battery = document.querySelector("#foundry-bluetooth-d20-settings [data-godice-battery]");
+    if (battery) battery.textContent = this.batteryLevel == null ? "—" : `${this.batteryLevel}%`;
     this.updatePanel();
   }
 
@@ -749,7 +752,9 @@ class FoundryBluetoothDice {
     if (connect) connect.disabled = !this.apiLoaded || this.connected;
     if (disconnect) disconnect.disabled = !this.connected;
     const status = root.querySelector("[data-godice-status]");
-    if (status) status.textContent = this.status;
+    if (status) status.textContent = this.connected ? "Connected" : "Disconnected";
+    const battery = root.querySelector("[data-godice-battery]");
+    if (battery) battery.textContent = this.batteryLevel == null ? "—" : `${this.batteryLevel}%`;
   }
   renderEffectEditor() {
     if (this.effectEditor?.rendered) {
