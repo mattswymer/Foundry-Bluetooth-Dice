@@ -356,11 +356,25 @@ class FoundryBluetoothDice {
   }
 
   handleRollRequestChatMessage(message, html) {
-    if (!message?.flags?.[MODULE_ID]?.physicalRollRequest) return;
-    const root = html[0] ?? html;
-    root.querySelector("[data-godice-fallback-roll]")?.addEventListener("click", () => {
-      this.useFoundryFallback();
-    });
+    if (message?.flags?.[MODULE_ID]?.physicalRollRequest) {
+      const root = html[0] ?? html;
+      root.querySelector("[data-godice-fallback-roll]")?.addEventListener("click", () => {
+        this.useFoundryFallback();
+      });
+      return;
+    }
+
+    // The dnd5e roll is now evaluated and the kept/discarded state is known.
+    // Only trigger nat effects for dice actually supplied by the physical die.
+    const roll = message?.roll;
+    for (const term of roll?.terms ?? []) {
+      if (!term?.__godiceUsedPhysical) continue;
+      const kept = (term.results ?? []).filter(result => result.active && !result.discarded);
+      for (const result of kept) {
+        const face = Number(result.result);
+        if (face === 20 || face === 1) this.setLedForResult(face);
+      }
+    }
   }
 
   pumpRollQueue() {
@@ -478,7 +492,9 @@ class FoundryBluetoothDice {
           dieTerm: term,
           mode: isAdv ? "advantage" : isDis ? "disadvantage" : null
         };
-        return bridge.requestPhysicalD20(() => term.randomFace(), context);
+        const value = await bridge.requestPhysicalD20(() => term.randomFace(), context);
+        term.__godiceUsedPhysical = true;
+        return value;
       }
     };
     this.originalD20Die = CONFIG.Dice.D20Die;
