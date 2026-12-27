@@ -169,7 +169,8 @@ class FoundryBluetoothDice {
       }
       request.resolve(this.lastRoll);
       this.deleteRollRequestMessage(request);
-      this.setLedForResult(this.lastRoll);
+      // Critical-face effects are applied after Foundry marks kept dice in the
+      // rendered roll card, not on each intermediate advantage/disadvantage throw.
       this.setStatus(source === "tilted" ? `Result registered (${this.lastRoll}); die settled tilted.` : `Result registered: ${this.lastRoll}`);
     }
   }
