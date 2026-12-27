@@ -4,6 +4,7 @@
     <button type="button" data-godice-disconnect {{#unless connected}}disabled{{/unless}}>Disconnect</button>
   </div>
   <div class="godice-connection-status"><strong>Status:</strong> <span data-godice-status>{{status}}</span></div>
+  <div class="godice-battery-status"><strong>Battery life:</strong> <span data-godice-battery>{{#if batteryLevel}}{{batteryLevel}}%{{else}}—{{/if}}</span></div>
   <div class="form-group">
     <label for="godice-initiative-bypass">Initiative bypass</label>
     <input id="godice-initiative-bypass" type="checkbox" {{#if initiativeBypass}}checked{{/if}}>
