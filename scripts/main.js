@@ -678,9 +678,9 @@ class FoundryBluetoothDice {
       const blend = (a, b, t) => a.map((channel, i) => Math.round(channel + (b[i] - channel) * t));
       const tick = () => {
         if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
-        const segment = phase % colors.length;
+        const segment = Math.floor(phase) % colors.length;
         const next = (segment + 1) % colors.length;
-        const t = (phase - Math.floor(phase)) ;
+        const t = phase % 1;
         const rgb = blend(colors[segment], colors[next], t);
         setPair(rgb, rgb);
         phase += tickMs / duration;
