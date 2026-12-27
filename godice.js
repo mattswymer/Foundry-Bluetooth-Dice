@@ -222,6 +222,8 @@ class GoDice {
 	}
 	
 	messageQueue = Promise.resolve();
+	bluetoothWritePending = false;
+	bluetoothWritePendingCount = 0;
 	disconnectHandler;
 	bluetoothDevice;
 	GoDiceService;
@@ -322,7 +324,7 @@ class GoDice {
 
 		const messageArray = [this.messageIdentifiers.SET_LED, ...adjustedLed1, ...adjustedLed2];
 		console.debug("messageArray", messageArray);
-		this.sendMessage(messageArray);
+		return this.sendMessage(messageArray);
 	}
 	
 	/**
@@ -337,8 +339,9 @@ class GoDice {
 		if (RGB.length === 3) {
 			let rgbColor = RGB.map((i) => Math.max(Math.min(i, 255), 0));
 			const messageArray = [this.messageIdentifiers.SET_LED_TOGGLE, pulseCount, onTime, offTime, ...rgbColor, 1, 0]
-			this.sendMessage(messageArray);
+			return this.sendMessage(messageArray);
 		}
+		return Promise.resolve();
 	}
 
 	/******* Internal Helper Functions *******/
@@ -356,9 +359,14 @@ class GoDice {
 					console.debug("after write response", response);
 				});
 			});
+		this.bluetoothWritePendingCount += 1;
+		this.bluetoothWritePending = true;
 		const next = this.messageQueue.catch(() => {}).then(write);
-		this.messageQueue = next;
-		return next;
+		this.messageQueue = next.finally(() => {
+			this.bluetoothWritePendingCount = Math.max(0, this.bluetoothWritePendingCount - 1);
+			this.bluetoothWritePending = this.bluetoothWritePendingCount > 0;
+		});
+		return this.messageQueue;
 	}
 	
 	/**
