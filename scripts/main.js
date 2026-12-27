@@ -533,10 +533,13 @@ class FoundryBluetoothDice {
 
   detectRollProfile(die) {
     if (die?.__godiceInitiativeBypass) return "initiative";
-    if (die?.__godiceRollProfile) return die.__godiceRollProfile;
+    const mode = String(die?.options?.advantageMode ?? "").toLowerCase();
+    if (mode.includes("advantage") && !mode.includes("disadvantage")) return "advantage";
+    if (mode.includes("disadvantage")) return "disadvantage";
     const mods = Array.isArray(die?.modifiers) ? die.modifiers : [];
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kh|adv)/i.test(mod))) return "advantage";
     if (Number(die?.number) >= 2 && mods.some(mod => /^(kl|dis)/i.test(mod))) return "disadvantage";
+    if (die?.__godiceRollProfile) return die.__godiceRollProfile;
     const opts = die?.options ?? {};
     const hint = String(opts.rollType ?? opts.type ?? opts.label ?? "").toLowerCase();
     if (hint.includes("attack")) return "attack";
