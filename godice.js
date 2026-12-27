@@ -463,12 +463,12 @@ class GoDice {
 	
 	getD20Value (data, startByte) {
 		const xyzArray = this.getXyzFromBytes(data, startByte)
-		return this.getClosestVector(this.d20Vectors, xyzArray)
+		return this.getClosestVector(GoDice.d20Vectors, xyzArray)
 	}
 	
 	getD24Value (data, startByte) {
 		const xyzArray = this.getXyzFromBytes(data, startByte)
-		return this.getClosestVector(this.d24Vectors, xyzArray)
+		return this.getClosestVector(GoDice.d24Vectors, xyzArray)
 	}
 	
 	// Get a message fromn the die and fire the matching event
