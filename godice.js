@@ -249,16 +249,14 @@ class GoDice {
 	 * Request for the die battery, that should follow by corresponding "BatteryLevel" event (response).
 	 */
 	getBatteryLevel() {
-		console.debug(this)
-		this.sendMessage([this.messageIdentifiers.BATTERY_LEVEL]);
+		this.sendMessage([this.messageIdentifiers.BATTERY_LEVEL]).catch(error => console.warn("Could not read GoDice battery:", error));
 	}
 
 	/**
 	 * Request for the die color, that should follow by corresponding "DiceColor" event (response).
 	 */
 	getDiceColor() {
-		console.debug(this)
-		this.sendMessage([this.messageIdentifiers.DICE_COLOUR]);
+		this.sendMessage([this.messageIdentifiers.DICE_COLOUR]).catch(error => console.warn("Could not read GoDice color:", error));
 	}
 	
 	setDieType(newDieType) {
@@ -314,9 +312,8 @@ class GoDice {
 	 *                       where R,G and B are numbers in the ran	ge of 0-255
 	 */
 	setLed(led1, led2) {
-		console.log(led1, led2)
-		let adjustedLed1 = (!led1) ? [0, 0, 0] : led1;
-		let adjustedLed2 = (!led2) ? [0, 0, 0] : led2;
+		let adjustedLed1 = (!led1) ? [0, 0, 0] : [...led1];
+		let adjustedLed2 = (!led2) ? [0, 0, 0] : [...led2];
 		adjustedLed1 = adjustedLed1.map((i) => Math.max(Math.min(i, 255), 0));
 		adjustedLed2 = adjustedLed2.map((i) => Math.max(Math.min(i, 255), 0));
 		if (adjustedLed1.length === 1) adjustedLed1.push(adjustedLed1[0], adjustedLed1[0]);
@@ -336,6 +333,7 @@ class GoDice {
 	 * 						 where R, G and B are number in the range of 0-255
 	 */
 	pulseLed(pulseCount, onTime, offTime, RGB) {
+		if (!Array.isArray(RGB) || RGB.length !== 3) return Promise.reject(new TypeError("pulseLed requires an RGB array with exactly three channels."));
 		if (RGB.length === 3) {
 			let rgbColor = RGB.map((i) => Math.max(Math.min(i, 255), 0));
 			const messageArray = [this.messageIdentifiers.SET_LED_TOGGLE, pulseCount, onTime, offTime, ...rgbColor, 1, 0]
@@ -349,7 +347,7 @@ class GoDice {
 	// Send generic message to the die
 	sendMessage(messageArray) {
 		if (!this.GoDiceService) {
-			return Promise.reject(new Error('No Cube characteristic selected yet.'));
+			return Promise.reject(new Error('GoDice Bluetooth service is not connected yet.'));
 		}
 		const write = () => this.GoDiceService.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
 			.then(controlPoint => {
@@ -403,7 +401,7 @@ class GoDice {
 			
 			if (curDist < minDistance) {
 				minDistance = curDist
-				value = dieValue
+				value = Number(dieValue)
 			}
 			
 		}
@@ -482,6 +480,7 @@ class GoDice {
 				return;
 			}
 
+			if (data.byteLength < 3) return;
 			const secondByte = data.getUint8(1);
 			const thirdByte = data.getUint8(2);
 
@@ -528,11 +527,9 @@ class GoDice {
 	}
 
 	/******** Bluetooth Low Energy (BLE) implementation ********/
-	handleNotificationChanged(event) {
+	handleNotificationChanged = (event) => {
 		this.parseMessage(event.target.value, event.target.service.device.id.toString());
-	}
-
-	handleNotificationChanged = this.handleNotificationChanged.bind(this);
+	};
 
 	connectDeviceAndCacheCharacteristics() {
 		console.debug('Connecting to GATT Server...');
@@ -574,10 +571,9 @@ class GoDice {
 			this.CubeCharacteristics.stopNotifications?.().catch(() => {});
 			this.CubeCharacteristics = null;
 		}
-		if (this.bluetoothDevice === null)
-			return;
+		if (!this.bluetoothDevice) return;
 
-		if (this.bluetoothDevice.gatt.connected)
+		if (this.bluetoothDevice.gatt?.connected)
 			this.bluetoothDevice.gatt.disconnect();
 		if (this.disconnectHandler) {
 			this.bluetoothDevice.removeEventListener('gattserverdisconnected', this.disconnectHandler);
