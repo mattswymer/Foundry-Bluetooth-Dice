@@ -54,6 +54,7 @@ jobs:
           cd package
           zip -r ../foundry-bluetooth-dice.zip foundry-bluetooth-dice
       - name: Publish release assets
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           name: Foundry Bluetooth D20 ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
