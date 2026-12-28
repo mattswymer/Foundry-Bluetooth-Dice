@@ -2,7 +2,7 @@
   "id": "foundry-bluetooth-dice",
   "title": "Foundry Bluetooth D20",
   "description": "Connect a GoDice Bluetooth d20 to Foundry VTT and use physical rolls in native D&D5e checks, attacks, saves, and initiative workflows.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "compatibility": {
     "minimum": 14,
     "verified": 14
