@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release (use 1.0.1, without the v prefix; must match module.json)"
+        description: "Version to release (use 1.0.2, without the v prefix; must match module.json)"
         required: true
         type: string
-        default: "1.0.1"
+        default: "1.0.2"
 
 permissions:
   contents: write
