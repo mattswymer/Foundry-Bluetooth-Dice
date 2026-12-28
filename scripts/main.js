@@ -135,6 +135,8 @@ class FoundryBluetoothDice {
     this.confirmationActive = false;
     this.criticalEffectActive = false;
     this.criticalEffectTimer = null;
+    this.physicalRollStarted = false;
+    this.ledResultTimeout = null;
   }
 
   get connected() {
@@ -149,6 +151,7 @@ class FoundryBluetoothDice {
     if (this.apiLoadPromise) return this.apiLoadPromise;
     this.apiLoadPromise = new Promise((resolve, reject) => {
       let script = document.querySelector('script[data-godice-api]');
+      if (script && !window.GoDice) { script.remove(); script = null; }
       if (!script) {
         script = document.createElement("script");
         script.dataset.godiceApi = "true";
@@ -156,14 +159,20 @@ class FoundryBluetoothDice {
         script.async = true;
         document.head.appendChild(script);
       }
+      let settled = false;
       const loaded = () => {
+        if (settled) return;
+        settled = true;
         this.apiLoaded = typeof window.GoDice === "function";
         this.apiLoadPromise = null;
         if (this.apiLoaded) resolve(true);
         else reject(new Error("GoDice API loaded, but GoDice class was not found."));
       };
       const failed = () => {
+        if (settled) return;
+        settled = true;
         this.apiLoadPromise = null;
+        script.remove();
         reject(new Error("Could not load the GoDice JavaScript API. Check the module files and try Retry API."));
       };
       script.addEventListener("load", loaded, { once: true });
@@ -192,8 +201,9 @@ class FoundryBluetoothDice {
     if (!this.activePhysicalRoll && !this.physicalRollStarted) return;
     if (!this.activePhysicalRoll && !this.rollQueue.length && this.physicalRollStarted && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
       this.physicalRollStarted = false;
-      this.createUnrequestedRollChat(this.lastRoll);
+      this.createUnrequestedRollChat(this.lastRoll).catch(error => console.error("[foundry-bluetooth-dice] Could not post unrequested physical d20 roll:", error));
       this.setLedForConfirmation();
+      this.setStatus("Roll captured: " + this.lastRoll);
     }
 
     if (this.activePhysicalRoll && Number.isInteger(this.lastRoll) && this.lastRoll >= 1 && this.lastRoll <= 20) {
@@ -261,7 +271,6 @@ class FoundryBluetoothDice {
     };
     this.dice.onStable = (_diceId, value) => {
       this.setResult(value);
-      this.setStatus(`Roll captured: ${value}`);
     };
     this.dice.onFakeStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -269,7 +278,6 @@ class FoundryBluetoothDice {
     };
     this.dice.onTiltStable = (_diceId, _xyz, value) => {
       this.setResult(value, "tilted");
-      this.setStatus(`Tilted settle reading accepted as Foundry roll: ${value}.`);
     };
     this.dice.onMoveStable = (_diceId, value) => {
       this.lastRoll = Number(value);
@@ -298,16 +306,16 @@ class FoundryBluetoothDice {
       return;
     }
     this.resolvePendingWithFallback("GoDice manually disconnected.");
-    try {
-      // Await the final LEDs-off Bluetooth write before tearing down GATT.
-      await this.dice.setLed(null, null);
-      this.dice.onDisconnectButtonClick();
-    } catch (error) {
-      console.warn(`[${MODULE_ID}] Disconnect issue:`, error);
-      ui.notifications.warn(`GoDice disconnect issue: ${error?.message ?? error}`);
+    const dice = this.dice;
+    try { await dice.setLed(null, null); }
+    catch (error) { console.warn("[foundry-bluetooth-dice] LEDs-off write failed during disconnect:", error); }
+    finally {
+      try { dice.onDisconnectButtonClick(); }
+      catch (error) { console.warn("[foundry-bluetooth-dice] Bluetooth cleanup issue:", error); }
+      if (this.dice === dice) this.dice = null;
+      this.physicalRollStarted = false;
+      this.setStatus("Disconnected.");
     }
-    this.dice = null;
-    this.setStatus("Disconnected.");
   }
 
   requestPhysicalD20(fallbackRoll, context = {}) {
@@ -451,6 +459,7 @@ class FoundryBluetoothDice {
     request.timeout = setTimeout(() => {
       if (this.activePhysicalRoll !== request) return;
       this.activePhysicalRoll = null;
+      this.physicalRollStarted = false;
       request.fulfilled = true;
       if (request.context) request.context.rolledCount = (Number(request.context.rolledCount) || 0) + 1;
       this.deleteRollRequestMessage(request);
@@ -498,7 +507,7 @@ class FoundryBluetoothDice {
     const markRoll = (roll) => {
       if (!game.settings.get(MODULE_ID, "initiativeBypass") || !roll?.terms) return roll;
       for (const term of roll.terms) {
-        if (Number(term?.faces) === 20 || term instanceof CONFIG.Dice.D20Die || term?.constructor?.name?.toLowerCase().includes("d20")) term.__godiceInitiativeBypass = true;
+        if (Number(term?.faces) === 20 || (typeof CONFIG.Dice?.D20Die === "function" && term instanceof CONFIG.Dice.D20Die) || term?.constructor?.name?.toLowerCase().includes("d20")) term.__godiceInitiativeBypass = true;
       }
       return roll;
     };
@@ -522,8 +531,8 @@ class FoundryBluetoothDice {
     }
     // "d" is the denomination for every ordinary die (d4, d6, d20, etc.);
     // only a term actually representing twenty faces may use the physical d20.
-    const isD20 = Number(term?.faces) === 20 ||
-      term?.constructor?.name?.toLowerCase().includes("d20");
+    if (!term || typeof term.randomFace !== "function") return 1;
+    const isD20 = Number(term.faces) === 20 || term.constructor?.name?.toLowerCase().includes("d20");
     const nativeEnabled = Boolean(game.settings.get(MODULE_ID, "nativeD20"));
     if (!isD20 || !nativeEnabled || !this.connected || term.__godiceInitiativeBypass ||
         options.maximize || options.minimize) {
@@ -583,6 +592,7 @@ class FoundryBluetoothDice {
       request.fulfilled = true;
     }
     this.activePhysicalRoll = null;
+    this.physicalRollStarted = false;
     if (context) context.rolledCount = Number(context.rollCount) || remaining.length;
     this.deleteRollRequestMessage(first);
     this.setStatus("Using Foundry's digital dice for all remaining dice.");
@@ -799,15 +809,23 @@ class FoundryBluetoothDice {
   stopLedAnimation() {
     if (this.ledAnimationTimer) clearInterval(this.ledAnimationTimer);
     if (this.ledResultTimeout) clearTimeout(this.ledResultTimeout);
+    if (this.confirmationPumpTimer) clearTimeout(this.confirmationPumpTimer);
+    if (this.criticalEffectTimer) clearTimeout(this.criticalEffectTimer);
     this.ledAnimationTimer = null;
     this.ledResultTimeout = null;
+    this.confirmationPumpTimer = null;
+    this.criticalEffectTimer = null;
+    this.confirmationActive = false;
+    this.criticalEffectActive = false;
   }
 
   applyRollEffect(profileKey, { resultEffect = false } = {}) {
     if (!this.dice) return;
     this.stopLedAnimation();
-    const profile = this.getRollProfiles()[profileKey] ?? this.getRollProfiles().rollRequest;
-    const colors = (profile?.colors ?? ["#00b4ff"]).slice(0, 7).map(hexToRgb);
+    const profiles = this.getRollProfiles();
+    const profile = profiles[profileKey] ?? profiles.rollRequest;
+    const colors = (profile?.colors ?? []).slice(0, 7).map(hexToRgb);
+    if (!colors.length) colors.push([0, 180, 255]);
     const animation = profile?.animation ?? "none";
     const duration = Math.max(100, Math.min(10000, Number(profile?.duration) || 800));
     let resultDisplayDuration = Math.max(1000, duration);
@@ -823,12 +841,13 @@ class FoundryBluetoothDice {
       // A hardware pulse burst is three pulses. Let the whole burst finish
       // before changing colors or terminating a result effect.
       const burstDuration = (on + off) * 10 * 3;
-      const cycle = Math.max(duration, burstDuration + 100);
-      if (resultEffect) resultDisplayDuration = Math.max(resultDisplayDuration, cycle);
+      const cycle = burstDuration + 100;
+      if (resultEffect) resultDisplayDuration = Math.max(resultDisplayDuration, duration);
+      let colorIndex = 0;
       const pulse = () => {
         if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
-        const idx = Math.floor(Date.now() / cycle) % colors.length;
-        this.dice.pulseLed(3, on, off, colors[idx]);
+        this.dice.pulseLed(3, on, off, colors[colorIndex % colors.length]);
+        colorIndex += 1;
       };
       pulse();
       this.ledAnimationTimer = setInterval(pulse, cycle);
@@ -1011,7 +1030,10 @@ Hooks.once("ready", async () => {
     setNativeD20Enabled: async (enabled) => {
       const isEnabled = Boolean(enabled);
       await game.settings.set(MODULE_ID, "nativeD20", isEnabled);
-      if (CONFIG.Dice?.fulfillment) CONFIG.Dice.fulfillment.defaultMethod = isEnabled ? FULFILLMENT_METHOD : CORE_DEFAULT_FULFILLMENT_METHOD;
+      if (CONFIG.Dice?.fulfillment) {
+        if (isEnabled) CONFIG.Dice.fulfillment.defaultMethod = FULFILLMENT_METHOD;
+        else if (CORE_DEFAULT_FULFILLMENT_METHOD) CONFIG.Dice.fulfillment.defaultMethod = CORE_DEFAULT_FULFILLMENT_METHOD;
+      }
       bridge.updatePanel();
     }
   };
