@@ -22,6 +22,12 @@ function registerFulfillmentMethod() {
     : CORE_DEFAULT_FULFILLMENT_METHOD;
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"]/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"
+  })[character]);
+}
+
 function hexToRgb(hex) {
   const value = String(hex ?? "#00b4ff").replace("#", "");
   if (!/^[0-9a-f]{6}$/i.test(value)) return [0, 180, 255];
@@ -353,7 +359,7 @@ class FoundryBluetoothDice {
     const expected = Number(context.rollCount) || 1;
     const completed = Number(context.rolledCount) || 0;
     const progress = expected > 1 ? ` (${completed}/${expected} rolled)` : "";
-    const label = String(context.label ?? "d20 roll").trim();
+    const label = escapeHtml(String(context.label ?? "d20 roll").trim());
     return `
       <div class="godice-roll-request">
         <p><strong>Awaiting ${label}${progress}…</strong></p>
@@ -509,6 +515,11 @@ class FoundryBluetoothDice {
   }
 
   handleFulfillment(term, options = {}) {
+    if (term?.__godiceDigitalFallback || term?.options?.__godiceDigitalFallback ||
+        term?.__godiceFulfillmentContext?.digitalFallback || term?.options?.__godiceFulfillmentContext?.digitalFallback ||
+        term?.__godiceRollContext?.digitalFallback || term?.options?.__godiceRollContext?.digitalFallback) {
+      return term.randomFace();
+    }
     // "d" is the denomination for every ordinary die (d4, d6, d20, etc.);
     // only a term actually representing twenty faces may use the physical d20.
     const isD20 = Number(term?.faces) === 20 ||
@@ -558,6 +569,12 @@ class FoundryBluetoothDice {
       return;
     }
     const context = first.context;
+    if (context) context.digitalFallback = true;
+    const dieTerm = context?.dieTerm;
+    if (dieTerm) {
+      dieTerm.__godiceDigitalFallback = true;
+      dieTerm.options = { ...(dieTerm.options ?? {}), __godiceDigitalFallback: true };
+    }
     const queued = this.rollQueue.splice(0);
     const remaining = [first, ...queued.filter(request => request.context === context)];
     this.rollQueue.push(...queued.filter(request => request.context !== context));
@@ -637,7 +654,7 @@ class FoundryBluetoothDice {
     const actorNameFor = (profile, config) => profile === "attack"
       ? config?.actor?.name ?? config?.subject?.actor?.name ?? config?.actorName ?? "Character"
       : config?.actor?.name ?? config?.subject?.name ?? config?.subject?.actor?.name ?? config?.actorName ?? "Character";
-    const itemNameFor = config => config?.subject?.name ?? config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName;
+    const itemNameFor = config => config?.subject?.item?.name ?? config?.item?.name ?? config?.itemName ?? config?.subject?.name;
     const skillNameFor = config => {
       const skillId = String(config?.skillId ?? config?.skill ?? config?.ability ?? "").toLowerCase();
       const skill = CONFIG.DND5E?.skills?.[skillId];
@@ -655,7 +672,7 @@ class FoundryBluetoothDice {
       const subject = config.subject ?? subjectArg ?? null;
       const actor = config.actor ?? actorArg ?? subject?.actor ?? (profile !== "attack" ? subject : null);
       const actorName = actor?.name ?? actorNameFor(profile, config);
-      const itemName = subject?.name ?? itemNameFor(config);
+      const itemName = itemNameFor(config) ?? subject?.name;
       const skillId = String(config.skillId ?? config.skill ?? config.ability ?? "").toLowerCase();
       const abilityId = String(config.ability ?? config.abilityId ?? "").toLowerCase();
       const detail = profile === "perception" || profile === "skillCheck" ? `${skillNameFor(config)} check` :
@@ -696,8 +713,22 @@ class FoundryBluetoothDice {
         rollCount: Number(config?.roll?.number ?? config?.number ?? (Number(config?.advantageMode) ? 2 : 1)) || 1
       };
     });
-    Hooks.on("dnd5e.preRollInitiative", (_actor, roll) => {
-      if (roll?.terms) for (const term of roll.terms) term.__godiceInitiativeBypass = game.settings.get(MODULE_ID, "initiativeBypass");
+    Hooks.on("dnd5e.preRollInitiative", (actorArg, roll) => {
+      const bypass = game.settings.get(MODULE_ID, "initiativeBypass");
+      const actorName = actorArg?.name ?? roll?.actor?.name ?? roll?.subject?.name ?? roll?.combatant?.name ?? "Character";
+      const context = { label: `${actorName} initiative roll`, rollCount: Math.max(1, Number(roll?.number) || 1) };
+      if (roll?.terms) for (const term of roll.terms) {
+        if (Number(term?.faces) !== 20 && !(term instanceof CONFIG.Dice.D20Die) && !term?.constructor?.name?.toLowerCase().includes("d20")) continue;
+        term.__godiceInitiativeBypass = bypass;
+        term.__godiceRollProfile = "initiative";
+        term.__godiceRollContext = { ...context, rollCount: Math.max(context.rollCount, Number(term.number) || 1) };
+        term.options = {
+          ...(term.options ?? {}),
+          __godiceInitiativeBypass: bypass,
+          __godiceRollProfile: "initiative",
+          __godiceRollContext: { ...term.__godiceRollContext }
+        };
+      }
     });
 
     // dnd5e emits this after constructing roll terms and before evaluating them.
@@ -733,8 +764,8 @@ class FoundryBluetoothDice {
       } else if (profile === "savingThrow" || profile === "abilityCheck") {
         const ability = CONFIG.DND5E?.abilities?.[abilityId]?.label ?? config.abilityName ?? (abilityId ? abilityId.toUpperCase() : "Ability");
         detail = profile === "savingThrow" ? `${ability} saving throw` : `${ability} ability check`;
-      } else if (profile === "attack" && subject?.name) {
-        detail = `${subject.name} attack roll`;
+      } else if (profile === "attack" && (subject?.item?.name ?? config.item?.name ?? subject?.name)) {
+        detail = `${subject?.item?.name ?? config.item?.name ?? subject.name} attack roll`;
       }
       const context = config.__godiceRollContext ?? {
         label: `${actorName} ${detail}`,
@@ -803,17 +834,19 @@ class FoundryBluetoothDice {
       this.ledAnimationTimer = setInterval(pulse, cycle);
     } else if (animation === "fade") {
       // Interpolate RGB values between each selected palette color in software.
-      let phase = 0;
+      const startedAt = Date.now();
       const tickMs = 50;
       const blend = (a, b, t) => a.map((channel, i) => Math.round(channel + (b[i] - channel) * t));
       const tick = () => {
         if (!this.connected || !this.dice) { this.stopLedAnimation(); return; }
-        const segment = Math.floor(phase) % colors.length;
+        // Skip frames while a GATT write is still pending; elapsed time keeps the fade phase accurate.
+        if (this.dice.bluetoothWritePending) return;
+        const phase = ((Date.now() - startedAt) / duration) % colors.length;
+        const segment = Math.floor(phase);
         const next = (segment + 1) % colors.length;
         const t = phase % 1;
         const rgb = blend(colors[segment], colors[next], t);
         setPair(rgb, rgb);
-        phase += tickMs / duration;
       };
       tick();
       this.ledAnimationTimer = setInterval(tick, tickMs);
